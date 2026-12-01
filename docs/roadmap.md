@@ -2,20 +2,22 @@
 
 Phases are in priority order. Items inside a phase are mostly independent of each other. The reasons and details for each problem are in [project-status.md](project-status.md); conventions for this file are in [documentation.md](documentation.md).
 
-An item is done when it is merged into `master`, the checks (tsc, eslint, jest) are green, and `project-status.md` is updated.
+An item is done when it is merged into `master`, the checks (`yarn typecheck`, `yarn lint:check`, `yarn test`) are green, and `project-status.md` is updated.
 
 ## Phase 0. Fork foundation
 
-- [x] Fork `narritt/Allusion`, with remotes `origin` (the fork) and `upstream` (the original)
-- [x] Claude Code documentation: `CLAUDE.md`, `.claude/rules/`, `docs/` (status, roadmap, documentation guide)
-- [ ] **CI.** Move to current `actions/*` versions and a Node LTS, with `yarn install --frozen-lockfile`. Steps: `tsc --noEmit --skipLibCheck`, eslint without `--fix`, `jest`. Remove or update CodeQL v1, and drop the Travis badge from the README
-- [ ] **Jest.** Add `moduleNameMapper` to `jest.config.js` for the `src/`, `common/`, `widgets/`, `resources/`, `wasm/` aliases, so stores can be tested
-- [ ] **Environment.** Add `engines` to `package.json` and an `.nvmrc`; pin the Rust version in `rust-toolchain.toml`
-- [ ] **Detach from upstream.**
-  - `repository` and `publish` in `package.json` (the auto-update source), `githubUrl`, `dev-app-update.yml`;
-  - decide what to do about the extension store links;
-  - set the license in `package.json` to GPL-3.0
-- [ ] Fix the 9 ESLint errors (formatting)
+- [x] Fork `narritt/Allusion`, with remotes `origin` (the fork) and `upstream` (the original; pushing to it is disabled)
+- [x] Claude Code documentation: `CLAUDE.md`, `.claude/rules/`, `docs/` (status, roadmap, documentation guide) — #1
+- [x] **CI.** `actions/*` v7, Node from `.nvmrc`, `yarn install --frozen-lockfile` without the Electron binary. Steps: typecheck, lint (errors fail), tests, webpack build. CodeQL moved to v4, and the Travis badge in the README replaced with a CI badge
+- [x] **Jest.** `moduleNameMapper` for the webpack aliases, styles, images and `electron`, plus a smoke test. Modules that use `import.meta.url` still can't be loaded (see phase 3)
+- [x] **Environment.** `engines` (`node >=22`), `packageManager` (`yarn@1.22.22`), `.nvmrc` (24). The Rust toolchain turned out to be pinned upstream already (`rust-toolchain.toml` in each crate)
+- [x] **Detach from upstream.**
+  - `repository`, `bugs`, `homepage` and `build.publish` in `package.json`, plus `dev-app-update.yml`, now point to the fork;
+  - bug reports, the releases link in the update dialog and the GitHub link in About also point to the fork;
+  - the website and extension links are kept;
+  - `appId` stays the same;
+  - the license field in `package.json` is `GPL-3.0-only`
+- [x] Fixed the 9 ESLint errors (formatting); 27 warnings remain
 
 ## Phase 1. Data correctness
 
@@ -55,11 +57,11 @@ An item is done when it is merged into `master`, the checks (tsc, eslint, jest) 
 - [ ] Stop keeping the whole library in memory: paged or virtual queries, and filter hidden tags inside the query
 - [ ] Move startup location sync into a worker, and skip rescanning folders that haven't changed
 - [ ] Split `UiStore` (dialogs, selection, search, view settings)
-- [ ] Cover `FileStore`, `LocationStore` (startup sync), search and backups with tests
+- [ ] Cover `FileStore`, `LocationStore` (startup sync), search and backups with tests. For `LocationStore` and `RootStore`, Jest first has to handle `import.meta.url` (ESM Jest or a transform)
 
 ## Phase 4. Ecosystem and releases
 
 - [ ] Move the browser extension to Manifest V3
-- [ ] WASM: switch to current feature gates or stable APIs, pin the toolchain, build WASM in CI
-- [ ] Release pipeline for the fork: a current electron-builder setup in GitHub Actions, code signing, auto-update from the fork's releases
+- [ ] WASM: move from the 2022 toolchains (`nightly-2022-02-24`, Rust 1.59) to a current one, replacing the removed nightly gates `stdsimd` and `atomic_mut_ptr`; build WASM in CI
+- [ ] Release pipeline for the fork: rewrite `release.yml` (Node 16, `actions/*` v1 and an unmaintained action right now), code signing, the first fork release (auto-update already points to it)
 - [ ] Migrate from legacy MobX decorators to standard decorators and move to TypeScript 5

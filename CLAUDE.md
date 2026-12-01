@@ -10,7 +10,12 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 Allusion is an Electron desktop app for artists: a library of reference images with hierarchical tags, advanced search and watched folders.
 
-This repository is a **fork**: `origin` is `narritt/Allusion`. The original `upstream` (`allusion-app/Allusion`) has been dormant since May 2023. The main branch is `master`.
+This repository is a **fork**: `origin` is `narritt/Allusion`. The original `upstream` (`allusion-app/Allusion`) has been dormant since May 2023; pushing to `upstream` is disabled. The main branch is `master`.
+
+Decided on 2026-12-01, keep as is:
+- The license is GPL-3.0 (`LICENSE`), inherited from upstream; it can't be changed to a permissive one.
+- `appId` stays `com.allusion-app.allusion`, so fork builds install as an update over upstream Allusion and use the same library.
+- Links to the website (`allusion-app.github.io`) and to the upstream browser extension stay: the fork has neither of its own. GitHub, bug-report and release links point to the fork.
 
 - Current state, known bugs, tech debt: [docs/project-status.md](docs/project-status.md)
 - Work plan: [docs/roadmap.md](docs/roadmap.md)
@@ -22,19 +27,20 @@ The package manager is Yarn 1 (`yarn.lock`). If `yarn` is not installed, use `np
 
 | Task | Command |
 |---|---|
-| Install | `yarn install --frozen-lockfile` (postinstall downloads the Electron binary; `--ignore-scripts` is enough for tests, lint and tsc) |
+| Install | `yarn install --frozen-lockfile` (downloads the Electron binary; with `ELECTRON_SKIP_BINARY_DOWNLOAD=1` it doesn't, which is enough for everything below except `yarn start`) |
 | All tests | `yarn test` |
 | One file / one test | `yarn test tests/backend.test.ts -t "removeTags" --silent` |
-| Type check | `npx tsc --noEmit --skipLibCheck` |
-| Lint (check only) | `npx eslint "src/**/*.{ts,tsx}" "widgets/**/*.{ts,tsx}" "common/**/*.ts"` |
+| Type check | `yarn typecheck` |
+| Lint (check only) | `yarn lint:check` |
 | Lint with autofix | `yarn lint` (runs `--fix` and rewrites files) |
 | Dev build and run | `yarn dev` (webpack --watch → `build/`), then `yarn start` |
 | Release build | `yarn build`; installer: `yarn package` (→ `dist/`) |
 | WASM | `yarn build:masonry`, `yarn build:exr` (needs nightly Rust, see `.claude/rules/wasm.md`) |
 
 - Use `--silent` with Jest because `Backend` logs every operation through `console.info`.
-- Without `--skipLibCheck`, tsc reports about 27 errors in `lib.dom.d.ts` / `lib.webworker.d.ts`, because tsconfig enables both `dom` and `webworker`. These are not project errors; project sources should have 0.
-- A change counts as verified when tsc, eslint and jest are clean. None of these checks launch Electron. UI behaviour is verified by a human in `yarn start`, so describe the scenario to check.
+- `yarn typecheck` passes `--skipLibCheck`. Without it, tsc reports about 27 errors in `lib.dom.d.ts` / `lib.webworker.d.ts`, because tsconfig enables both `dom` and `webworker`. These are not project errors; project sources should have 0.
+- CI (`.github/workflows/test.yml`) runs `yarn typecheck`, `yarn lint:check`, `yarn test` and `yarn production` (webpack build) on the Node version from `.nvmrc`. Lint warnings don't fail CI; errors do.
+- A change counts as verified when typecheck, lint and tests are clean. None of these checks launch Electron. UI behaviour is verified by a human in `yarn start`, so describe the scenario to check.
 
 ## Architecture (what one file alone won't tell you)
 
@@ -86,11 +92,11 @@ Thumbnails live in `<temp>/Allusion/thumbnails`. `common/ExifIO.ts` keeps a long
 
 ## Gotchas
 
-- Import aliases (`src/`, `common/`, `widgets/`, `resources/`, `wasm/`) work in webpack and tsc but **not in Jest**: `jest.config.js` has no `moduleNameMapper`. A module that imports anything through an alias (for example, `FileStore`) won't load in tests. Neither will anything that imports `electron`.
+- Jest mirrors the webpack aliases, stubs styles and images, and replaces `electron` with a no-op IPC stub (`moduleNameMapper` in `jest.config.js`). Modules that create workers with `new URL(..., import.meta.url)` still **can't be loaded in Jest**: ts-jest compiles to CommonJS, where `import.meta` is a type error. That rules out `entities/Location` and everything importing it, including `LocationStore` and `RootStore`.
 - MobX is configured with `observableRequiresReaction`: reading an observable outside a reaction or action produces a warning. In async code read through `runInAction(() => …)`, as the rest of the project does.
 - `retainArray` from `common/core.ts` filters an array **in place**. Calling it on a copy (`slice()`) does nothing.
 - `thumbnailPath` may end with a `?v=1` cache-busting suffix. Strip it before any filesystem operation.
-- Fork builds still point to upstream: `repository` in `package.json` (electron-builder derives the auto-update source from it), `githubUrl` in `common/config.ts`, and the extension store links. Fix these before the first release (see the roadmap).
+- The auto-update source is `build.publish` in `package.json` (the fork's GitHub releases). `dev-app-update.yml` must match it: it is used only when running unpackaged.
 - `resources/exiftool/` is vendored Perl exiftool: do not edit or search it.
 - `wasm/packages/` holds committed WASM build output: never edit it by hand, only rebuild.
 
