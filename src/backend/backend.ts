@@ -193,25 +193,19 @@ export default class Backend implements DataStorage {
 
   async mergeTags(tagToBeRemoved: ID, tagToMergeWith: ID): Promise<void> {
     console.info('IndexedDB: Merging tags...', tagToBeRemoved, tagToMergeWith);
-    await this.#db.transaction('rw', this.#files, this.#tags, () => {
+    await this.#db.transaction('rw', this.#files, this.#tags, async () => {
       // Replace tag on all files with the tag to be removed
-      this.#files
+      await this.#files
         .where('tags')
         .anyOf(tagToBeRemoved)
         .modify((file) => {
-          const tagToBeRemovedIndex = file.tags.findIndex((tag) => tag === tagToBeRemoved);
-
-          if (tagToBeRemovedIndex !== -1) {
-            file.tags[tagToBeRemovedIndex] = tagToMergeWith;
-            // Might contain duplicates if the tag to be merged with was already on the file, so remove duplicates.
-            retainArray(
-              file.tags.slice(tagToBeRemovedIndex + 1),
-              (tag) => tag !== tagToMergeWith || tag !== tagToBeRemoved,
-            );
-          }
+          // The Set drops the duplicate if the file already had tagToMergeWith
+          file.tags = Array.from(
+            new Set(file.tags.map((tag) => (tag === tagToBeRemoved ? tagToMergeWith : tag))),
+          );
         });
       // Remove tag from DB
-      this.#tags.delete(tagToBeRemoved);
+      await this.#tags.delete(tagToBeRemoved);
     });
     this.#notifyChange();
   }
@@ -242,17 +236,8 @@ export default class Backend implements DataStorage {
     return this.#db.transaction('r', this.#files, async () => {
       const [fileCount, taggedFileCount] = await Promise.all([
         this.#files.count(),
-        this.#files
-          .where('tags')
-          .between(
-            // UUID NIL
-            '00000000-0000-0000-0000-000000000000',
-            // UUID MAX
-            'ffffffff-ffff-ffff-ffff-ffffffffffff',
-            true,
-            true,
-          )
-          .count(),
+        // `*tags` has one index entry per tag, so count distinct files, not entries
+        this.#files.orderBy('tags').distinct().count(),
       ]);
       return [fileCount, fileCount - taggedFileCount];
     });
@@ -439,16 +424,21 @@ function filterStringLambda<T>(crit: StringConditionDTO<T>): (t: any) => boolean
   const { key, value } = crit;
   const valLow = value.toLowerCase();
 
+  // equals, notEqual and startsWith are case-sensitive, like their Dexie `where` versions
   switch (crit.operator) {
     case 'equals':
+      return (t: any) => t[key] === value;
+    case 'equalsIgnoreCase':
       return (t: any) => (t[key] as string).toLowerCase() === valLow;
     case 'notEqual':
-      return (t: any) => (t[key] as string).toLowerCase() !== valLow;
+      return (t: any) => t[key] !== value;
     case 'contains':
       return (t: any) => (t[key] as string).toLowerCase().includes(valLow);
     case 'notContains':
       return (t: any) => !(t[key] as string).toLowerCase().includes(valLow);
     case 'startsWith':
+      return (t: any) => (t[key] as string).startsWith(value);
+    case 'startsWithIgnoreCase':
       return (t: any) => (t[key] as string).toLowerCase().startsWith(valLow);
     case 'notStartsWith':
       return (t: any) => !(t[key] as string).toLowerCase().startsWith(valLow);
@@ -508,22 +498,22 @@ function filterDateWhere<T>(
   crit: DateConditionDTO<T>,
 ): Collection<T, string> {
   const dateStart = new Date(crit.value);
-  dateStart.setHours(0, 0, 0);
+  dateStart.setHours(0, 0, 0, 0);
   const dateEnd = new Date(crit.value);
-  dateEnd.setHours(23, 59, 59);
+  dateEnd.setHours(23, 59, 59, 999);
 
   switch (crit.operator) {
     // equal to this day, so between 0:00 and 23:59
     case 'equals':
-      return where.between(dateStart, dateEnd);
+      return where.between(dateStart, dateEnd, true, true);
     case 'smallerThan':
       return where.below(dateStart);
     case 'smallerThanOrEquals':
-      return where.below(dateEnd);
+      return where.belowOrEqual(dateEnd);
     case 'greaterThan':
       return where.above(dateEnd);
     case 'greaterThanOrEquals':
-      return where.above(dateStart);
+      return where.aboveOrEqual(dateStart);
     // not equal to this day, so before 0:00 or after 23:59
     case 'notEqual':
       return where.below(dateStart).or(crit.key).above(dateEnd);
@@ -536,13 +526,13 @@ function filterDateWhere<T>(
 function filterDateLambda<T>(crit: DateConditionDTO<T>): (t: any) => boolean {
   const { key } = crit;
   const start = new Date(crit.value);
-  start.setHours(0, 0, 0);
+  start.setHours(0, 0, 0, 0);
   const end = new Date(crit.value);
-  end.setHours(23, 59, 59);
+  end.setHours(23, 59, 59, 999);
 
   switch (crit.operator) {
     case 'equals':
-      return (t: any) => t[key] >= start || t[key] <= end;
+      return (t: any) => t[key] >= start && t[key] <= end;
     case 'notEqual':
       return (t: any) => t[key] < start || t[key] > end;
     case 'smallerThan':

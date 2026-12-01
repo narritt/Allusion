@@ -11,7 +11,7 @@ Weak spots:
 - upstream stopped in 2023; the fork has just started;
 - Electron is long out of support;
 - renderer code has full Node access;
-- search and data handling have confirmed bugs;
+- saving, backup restore and IPC have known bugs;
 - few tests.
 
 Overall: about **5/10**.
@@ -46,7 +46,7 @@ Size: ~25k lines of TS/TSX (10.2k `.ts`, 14.6k `.tsx`), ~1.5k lines of Rust.
 
 | Check | Result |
 |---|---|
-| `yarn test` | 5 files, 26 tests, all pass |
+| `yarn test` | 5 files, 39 tests, all pass (2026-12-02) |
 | `yarn typecheck` | 0 errors (with `--skipLibCheck`; without it, 27 errors in lib declarations from `dom` + `webworker`) |
 | `yarn lint:check` | 0 errors, 27 warnings (15 `no-unnecessary-condition`, 11 `no-non-null-assertion`, 1 `exhaustive-deps`) |
 | `yarn production` | builds; one expected warning: `fsevents` missing (optional, macOS only) |
@@ -54,26 +54,15 @@ Size: ~25k lines of TS/TSX (10.2k `.ts`, 14.6k `.tsx`), ~1.5k lines of Rust.
 
 ## Known bugs
 
-### Confirmed by tests
+Found by reading code, not reproduced.
 
-Each was reproduced by a probe test. The tests aren't in the repo yet; add them with the fix.
-
-| # | Where | Problem | Impact |
-|---|---|---|---|
-| 1 | [backend.ts:240](../src/backend/backend.ts#L240) `countFiles` | `where('tags').between(...).count()` on the multiEntry index counts index entries, not files | The "Untagged" count is too low or negative. At exactly 0, tagging an untagged file throws in `decrementNumUntaggedFiles`. Runs on startup with a remembered search |
-| 2 | [backend.ts:207-210](../src/backend/backend.ts#L207-L210) `mergeTags` | `retainArray` runs on a `slice` copy, and `tag !== A \|\| tag !== B` is always true | Merged files keep a duplicate tag. The `mergeTags` test is commented out ([tests/backend.test.ts:123](../tests/backend.test.ts#L123)) |
-| 3 | [backend.ts:545](../src/backend/backend.ts#L545) `filterDateLambda` | `equals` uses `\|\|` instead of `&&` | "Date equals" that isn't first in an AND search matches every file |
-| 4 | [backend.ts:438](../src/backend/backend.ts#L438) `filterStringLambda` | No branches for `equalsIgnoreCase` and `startsWithIgnoreCase` | These UI operators return nothing when not first |
-| 5 | [backend.ts:418-459](../src/backend/backend.ts#L418-L459) | `where.equals` is case-sensitive, the `equals` lambda isn't | Results depend on condition order |
-
-### Found by reading code, not reproduced
 
 - [FileStore.ts:494-497](../src/frontend/stores/FileStore.ts#L494-L497): `filesToSave.clear()` runs after `await`.
   - Changes made during a save are lost.
   - Pending saves aren't flushed on window close: `beforeunload` ([renderer.tsx:161](../src/renderer.tsx#L161)) only closes exiftool.
   - `debounce` returns `undefined`, not a Promise, so a failed save is an unhandled rejection.
 - [backup-scheduler.ts:113-125](../src/backend/backup-scheduler.ts#L113-L125): restore deletes the database without `await` and without a safety copy. A corrupt backup leaves the library empty.
-- [backend.ts:277-280](../src/backend/backend.ts#L277-L280) `clear()`: `Dexie.delete` isn't awaited; the app restarts right after.
+- [backend.ts:262-265](../src/backend/backend.ts#L262-L265) `clear()`: `Dexie.delete` isn't awaited; the app restarts right after.
 - IPC without request ids: `getTags` ([ipc/main.ts:113](../src/ipc/main.ts#L113)) and `storeFile` ([ipc/renderer.ts:116](../src/ipc/renderer.ts#L116)). Concurrent requests can get each other's replies.
 - `onceInitialized` ([ipc/main.ts:58](../src/ipc/main.ts#L58)) fires for any window. If Quick View loads first, the extension's import queue ([main.ts:332-339](../src/main.ts#L332-L339)) goes to a main window that isn't ready, and is then deleted. Tags set in the extension are lost.
 - [renderer.tsx:190](../src/renderer.tsx#L190): compares `l.id === f.id` instead of `f.locationId`. Locations reload every time Quick View opens.
@@ -113,8 +102,8 @@ Each was reproduced by a probe test. The tests aren't in the repo yet; add them 
 
 ## Tests
 
-Covered: `Backend` tag operations; `TagStore` tag tree operations; `encodeFilePath`; binary search in the virtualized renderer; a smoke test for the Jest module mapping (`tests/module-aliases.test.ts`).
+Covered: `Backend` tag operations, `countFiles`, string and date search operators (both `where` and lambda); `TagStore` tag tree operations; `encodeFilePath`; binary search in the virtualized renderer; a smoke test for the Jest module mapping (`tests/module-aliases.test.ts`).
 
-Not covered: search, `FileStore`, `LocationStore` (including startup sync), IPC, the clip server, backups, UI.
+Not covered: tag and number search operators, OR searches, `FileStore`, `LocationStore` (including startup sync), IPC, the clip server, backups, UI.
 
 `LocationStore` and `RootStore` can't be loaded in Jest yet (see "Gotchas" in `CLAUDE.md`). Fix: ESM Jest or an `import.meta` transform.

@@ -73,7 +73,7 @@ Yarn 1. If `yarn` isn't installed: `npx yarn@1.22.22 <command>`.
 
 ## Gotchas
 
-- Jest maps the webpack aliases, stubs styles and images, and replaces `electron` with a no-op stub (`moduleNameMapper` in `jest.config.js`). It **can't load** modules that create workers via `new URL(..., import.meta.url)`: ts-jest outputs CommonJS. That rules out `entities/Location` and its importers, including `LocationStore` and `RootStore`.
+- Jest maps the webpack aliases, stubs styles and images, and replaces `electron` with a no-op stub (`moduleNameMapper` in `jest.config.js`). It also deletes the global `structuredClone`: Node's version clones Dates from another realm, and fake-indexeddb then doesn't index them (`tests/setup/indexeddb.js`). It **can't load** modules that create workers via `new URL(..., import.meta.url)`: ts-jest outputs CommonJS. That rules out `entities/Location` and its importers, including `LocationStore` and `RootStore`.
 - MobX is configured with `observableRequiresReaction` (`RootStore.ts`): reading an observable outside a reaction or action warns. In async code and event handlers, read inside `runInAction(() => …)`.
 - `retainArray` (`common/core.ts`) filters **in place**; on a `slice()` copy it does nothing.
 - `thumbnailPath` may end with `?v=1`. Strip it before touching the filesystem.
