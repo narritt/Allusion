@@ -3,7 +3,7 @@ import fse from 'fs-extra';
 import { IObservableArray, action, makeObservable, observable, runInAction } from 'mobx';
 import SysPath from 'path';
 
-import { retainArray } from 'common/core';
+import { getDirectoryTree, IDirectoryTreeItem } from 'common/fs';
 import { IMG_EXTENSIONS_TYPE } from '../../api/file';
 import { ID } from '../../api/id';
 import { LocationDTO, SubLocationDTO } from '../../api/location';
@@ -283,7 +283,7 @@ export class ClientLocation {
       if (data.type === 'add') {
         const { absolutePath } = data.value;
         // Filter out files located in any excluded subLocations
-        if (this.excludedPaths.some((subLoc) => data.value.absolutePath.startsWith(subLoc.path))) {
+        if (this.isExcluded(absolutePath)) {
           console.debug('File added to excluded sublocation', absolutePath);
         } else {
           console.log(`File ${absolutePath} has been added after initialization`);
@@ -315,41 +315,11 @@ export class ClientLocation {
 
     // Filter out images from excluded sub-locations
     // TODO: Could also put them in the chokidar ignore property
-    return initialFiles.filter(
-      ({ absolutePath }) =>
-        !this.excludedPaths.some((subLoc) => absolutePath.startsWith(subLoc.path)),
-    );
+    return initialFiles.filter(({ absolutePath }) => !this.isExcluded(absolutePath));
   }
-}
-interface IDirectoryTreeItem {
-  name: string;
-  fullPath: string;
-  children: IDirectoryTreeItem[];
-}
 
-/**
- * Recursive function that returns the dir list for a given path
- */
-async function getDirectoryTree(path: string): Promise<IDirectoryTreeItem[]> {
-  try {
-    const NULL = { name: '', fullPath: '', children: [] };
-    const dirs = await Promise.all(
-      Array.from(await fse.readdir(path), async (file) => {
-        const fullPath = SysPath.join(path, file);
-        if ((await fse.stat(fullPath)).isDirectory()) {
-          return {
-            name: SysPath.basename(fullPath),
-            fullPath,
-            children: await getDirectoryTree(fullPath),
-          };
-        } else {
-          return NULL;
-        }
-      }),
-    );
-    retainArray(dirs, (dir) => dir !== NULL);
-    return dirs;
-  } catch (e) {
-    return [];
+  /** Whether a file is in an excluded sub-location. The separator keeps `/a/b` from matching `/a/b2/x.jpg` */
+  private isExcluded(absolutePath: string): boolean {
+    return this.excludedPaths.some((subLoc) => absolutePath.startsWith(subLoc.path + SysPath.sep));
   }
 }
