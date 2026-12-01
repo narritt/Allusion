@@ -16,3 +16,7 @@ dist/
 ._*
 
 target/
+
+# Claude Code: personal, not shared
+CLAUDE.local.md
+.claude/settings.local.json
