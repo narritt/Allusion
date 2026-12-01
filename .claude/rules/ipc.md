@@ -3,6 +3,7 @@ paths:
   - "src/ipc/**"
   - "src/main.ts"
   - "src/clipper/**"
+  - "tests/ipc.test.ts"
 ---
 
 # IPC and the main process
@@ -16,7 +17,8 @@ paths:
 ## Rules
 
 - **Renderer → main:** only `ipcRenderer.invoke` + `ipcMain.handle`.
-- **Main → renderer requests:** `request()` in `src/ipc/main.ts` with `onRequest()` in `src/ipc/renderer.ts`: they send a request id and check it in the reply. The old `send` + `once` pairs (`getTags`, `storeFile`) don't, so concurrent replies can mix. Don't add more of them.
+- **Main → renderer requests:** `request()` in `src/ipc/main.ts` with `onRequest()` in `src/ipc/renderer.ts`: they send a request id and check it in the reply, so concurrent replies don't mix. No bare `send` + `once` pairs.
 - **No new `sendSync`:** it blocks the renderer.
-- **`MainMessenger.onceInitialized()`** fires on `INITIALIZED` from **any** window, main or Quick View.
+- **`MainMessenger.onceInitialized(wc)`** waits for `INITIALIZED` from that window only: both the main window and Quick View send it.
+- **Tests:** `tests/ipc.test.ts` replaces `electron` with a real `EventEmitter` via `jest.mock`.
 - **The clip server** (`src/clipper/server.ts`) has no auth and no Origin check: any website can POST to it. Don't widen that (see "Security" in `docs/project-status.md`).

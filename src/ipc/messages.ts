@@ -68,7 +68,6 @@ export type StoreFileMessage = {
   imgBase64: string;
 };
 
-export const STORE_FILE_REPLY = 'STORE_FILE_REPLY';
 export type StoreFileReplyMessage = {
   downloadPath: string;
 };

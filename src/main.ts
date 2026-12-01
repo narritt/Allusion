@@ -354,7 +354,7 @@ function createWindow() {
   }
 
   // Import images that were added while the window was closed
-  MainMessenger.onceInitialized().then(async () => {
+  MainMessenger.onceInitialized(mainWindow.webContents).then(async () => {
     if (clipServer === null || mainWindow === null) {
       return;
     }
@@ -654,7 +654,7 @@ MainMessenger.onSendPreviewFiles((msg) => {
     }
 
     previewWindow = createPreviewWindow();
-    MainMessenger.onceInitialized().then(() => {
+    MainMessenger.onceInitialized(previewWindow.webContents).then(() => {
       if (previewWindow) {
         MainMessenger.sendPreviewFiles(previewWindow.webContents, msg);
       }

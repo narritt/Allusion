@@ -44,7 +44,6 @@ import {
   SET_THEME,
   SET_ZOOM_FACTOR,
   STORE_FILE,
-  STORE_FILE_REPLY,
   SYSTEM_PATHS,
   TOGGLE_CHECK_UPDATES_ON_STARTUP,
   TOGGLE_DEV_TOOLS,
@@ -105,10 +104,7 @@ export class RendererMessenger {
   static getZoomFactor = (): number => ipcRenderer.sendSync(GET_ZOOM_FACTOR);
 
   static onGetTags = (fetchTags: () => Promise<TagsMessage>) =>
-    ipcRenderer.on(GET_TAGS, async () => {
-      const msg = await fetchTags();
-      ipcRenderer.send(RECEIVE_TAGS, msg);
-    });
+    onRequest(GET_TAGS, RECEIVE_TAGS, fetchTags);
 
   static isClipServerEnabled = (): boolean => ipcRenderer.sendSync(IS_CLIP_SERVER_RUNNING);
 
@@ -125,12 +121,8 @@ export class RendererMessenger {
   static setRunInBackground = (msg: RunInBackgroundMessage) =>
     ipcRenderer.send(SET_RUN_IN_BACKGROUND, msg);
 
-  static storeFile = (msg: StoreFileMessage): Promise<StoreFileReplyMessage> => {
-    ipcRenderer.send(STORE_FILE, msg);
-    return new Promise<StoreFileReplyMessage>((resolve) =>
-      ipcRenderer.once(STORE_FILE_REPLY, (_, msg: StoreFileReplyMessage) => resolve(msg)),
-    );
-  };
+  static storeFile = (msg: StoreFileMessage): Promise<StoreFileReplyMessage> =>
+    ipcRenderer.invoke(STORE_FILE, msg);
 
   static startDragExport = (msg: DragExportMessage) => ipcRenderer.send(DRAG_EXPORT, msg);
 

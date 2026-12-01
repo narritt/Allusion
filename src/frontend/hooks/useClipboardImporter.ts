@@ -43,11 +43,15 @@ export function useClipboardImporter(uiStore: UiStore) {
           }
           fileName = `${fileName}.${ext}`;
         }
-        await RendererMessenger.storeFile({
-          directory,
-          filenameWithExt: fileName,
-          imgBase64,
-        });
+        try {
+          await RendererMessenger.storeFile({
+            directory,
+            filenameWithExt: fileName,
+            imgBase64,
+          });
+        } catch (e) {
+          console.error('Could not import pasted image', e);
+        }
       });
       reader.readAsDataURL(blob);
     },

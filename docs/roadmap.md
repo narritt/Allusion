@@ -11,7 +11,7 @@ An item is done when it is merged into `master`, `yarn typecheck`, `yarn lint:ch
 - [x] Fix the 5 confirmed bugs in `src/backend/backend.ts`: `countFiles`, `mergeTags`, "date equals", the ignoreCase operators, letter case in `equals`. Add regression tests with the bad condition not first; re-enable the `mergeTags` test
 - [x] `FileStore.saveFilesToSave`: take pending changes before `await`, save them when the window closes, handle save errors
 - [x] Safe backup restore: make a safety copy first, await `Dexie.delete`, roll back if the import fails. Same for `Backend.clear()`
-- [ ] IPC: request ids for main → renderer requests (`getTags`, `storeFile`); `onceInitialized` must wait for the main window, so the extension's import queue isn't lost
+- [x] IPC: request ids for main → renderer requests (`getTags`, `storeFile`); `onceInitialized` must wait for the main window, so the extension's import queue isn't lost
 - [ ] Small bugs: `f.locationId` in the preview window; path separator when checking excluded subfolders; depth limit and no symlinks in `getDirectoryTree`; `indexOf` returning `-1` in `setFirstItem`
 
 ## Phase 2. Security and dependencies

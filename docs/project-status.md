@@ -11,7 +11,6 @@ Weak spots:
 - upstream stopped in 2023; the fork has just started;
 - Electron is long out of support;
 - renderer code has full Node access;
-- IPC has known bugs;
 - few tests.
 
 Overall: about **5/10**.
@@ -46,7 +45,7 @@ Size: ~25k lines of TS/TSX (10.2k `.ts`, 14.6k `.tsx`), ~1.5k lines of Rust.
 
 | Check | Result |
 |---|---|
-| `yarn test` | 7 files, 44 tests, all pass (2026-12-02) |
+| `yarn test` | 8 files, 46 tests, all pass (2026-12-02) |
 | `yarn typecheck` | 0 errors (with `--skipLibCheck`; without it, 27 errors in lib declarations from `dom` + `webworker`) |
 | `yarn lint:check` | 0 errors, 27 warnings (15 `no-unnecessary-condition`, 11 `no-non-null-assertion`, 1 `exhaustive-deps`) |
 | `yarn production` | builds; one expected warning: `fsevents` missing (optional, macOS only) |
@@ -59,8 +58,6 @@ Found by reading code, not reproduced.
 
 - [Tag.ts:50-57](../src/frontend/entities/Tag.ts#L50-L57): tags save through a `reaction` with a 500 ms delay, and `TagStore.save` doesn't await or catch `backend.saveTag`. Tag edits in the last 500 ms before closing are lost; a failed save is an unhandled rejection. Files don't have this problem any more (`FileStore.flushSaves`).
 - [backup-scheduler.ts:151-152](../src/backend/backup-scheduler.ts#L151-L152): after a failed restore is rolled back, the main window reopens the database, but Quick View's connection stays closed until restart.
-- IPC without request ids: `getTags` ([ipc/main.ts:113](../src/ipc/main.ts#L113)) and `storeFile` ([ipc/renderer.ts:116](../src/ipc/renderer.ts#L116)). Concurrent requests can get each other's replies.
-- `onceInitialized` ([ipc/main.ts:58](../src/ipc/main.ts#L58)) fires for any window. If Quick View loads first, the extension's import queue ([main.ts:332-339](../src/main.ts#L332-L339)) goes to a main window that isn't ready, and is then deleted. Tags set in the extension are lost.
 - [renderer.tsx:190](../src/renderer.tsx#L190): compares `l.id === f.id` instead of `f.locationId`. Locations reload every time Quick View opens.
 - [renderer.tsx:197](../src/renderer.tsx#L197): if the active file isn't in `ids`, `indexOf` gives `-1`, and it reaches `setFirstItem`.
 - [Location.ts:286](../src/frontend/entities/Location.ts#L286), [:320](../src/frontend/entities/Location.ts#L320): excluded subfolders are checked with `startsWith` without a path separator. Excluding `/a/b` also hides `/a/b2`.
@@ -98,8 +95,8 @@ Found by reading code, not reproduced.
 
 ## Tests
 
-Covered: `Backend` tag operations, `countFiles`, string and date search operators (both `where` and lambda); `TagStore` tag tree operations; `FileStore` save batching and save errors; backup restore and its rollback; `encodeFilePath`; binary search in the virtualized renderer; a smoke test for the Jest module mapping (`tests/module-aliases.test.ts`).
+Covered: `Backend` tag operations, `countFiles`, string and date search operators (both `where` and lambda); `TagStore` tag tree operations; `FileStore` save batching and save errors; backup restore and its rollback; main → renderer request ids and `onceInitialized`; `encodeFilePath`; binary search in the virtualized renderer; a smoke test for the Jest module mapping (`tests/module-aliases.test.ts`).
 
-Not covered: tag and number search operators, OR searches, the rest of `FileStore`, `LocationStore` (including startup sync), IPC, the clip server, auto-backup scheduling, UI.
+Not covered: tag and number search operators, OR searches, the rest of `FileStore`, `LocationStore` (including startup sync), the rest of IPC, the clip server, auto-backup scheduling, UI.
 
 `LocationStore` and `RootStore` can't be loaded in Jest yet (see "Gotchas" in `CLAUDE.md`). Fix: ESM Jest or an `import.meta` transform.
