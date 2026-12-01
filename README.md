@@ -2,32 +2,30 @@
 
 <img alt="Allusion" src="./resources/images/helpcenter/logo-about-helpcenter-dark.jpg" width="250" />
 
-Allusion is a tool built for artists, aimed to help you organize your **Visual Library** – A single place that contains your entire collection of references, inspiration and any other kinds of images.
+Allusion is a tool for artists to organize their **visual library**: one place for all their references, inspiration and other images.
 
 [Read more about Allusion →](https://allusion-app.github.io/)
 
-> **About this fork.** This is a maintained fork of [allusion-app/Allusion](https://github.com/allusion-app/Allusion), which has been inactive since May 2023. Current state and plans: [docs/project-status.md](docs/project-status.md) and [docs/roadmap.md](docs/roadmap.md).
+> **About this fork.** A maintained fork of [allusion-app/Allusion](https://github.com/allusion-app/Allusion), which has been inactive since May 2023. State and plans: [docs/project-status.md](docs/project-status.md), [docs/roadmap.md](docs/roadmap.md).
 
 ## Installation
 
-This fork has no releases yet. The last official builds of Allusion are on the [upstream Releases page](https://github.com/allusion-app/Allusion/releases).
+The fork has no releases yet. The last official builds are on the [upstream Releases page](https://github.com/allusion-app/Allusion/releases).
 
 ## Development
 
-### Quick Start
+You need [Node.js](https://nodejs.org/en/download/) 22+ (CI uses the version in `.nvmrc`) and Yarn 1. Without Yarn, run `npx yarn@1.22.22 <command>` instead of `yarn <command>`.
 
-You need [Node.js](https://nodejs.org/en/download/) 22 or newer (CI uses the version in `.nvmrc`) and Yarn 1. If Yarn isn't installed, run the commands below as `npx yarn@1.22.22 <command>` instead of `yarn <command>`.
+1. `yarn install`: installs dependencies and the Electron binary.
+2. `yarn dev`: builds into `build/` and rebuilds on changes. Keep it running.
+3. `yarn start` in a second terminal. After a change, reload the window with Ctrl/Cmd + R.
 
-1. Run `yarn install` to install or update all dependencies (this also downloads the Electron binary).
-2. Run `yarn dev` to build the project files to the `/build` directory. It keeps running and rebuilds files when they change.
-3. In a second terminal, run `yarn start` to start the application. Refresh the window (Ctrl/Cmd + R) after modifying a file to load the updated build files.
+Before a pull request, run the CI checks: `yarn typecheck`, `yarn lint:check`, `yarn test`.
 
-Before opening a pull request, run the same checks as CI: `yarn typecheck`, `yarn lint:check` and `yarn test`.
+### Release build
 
-### Release Build
+`yarn package` builds an installer for your platform into `dist/` with [electron-builder](https://www.electron.build/) (configured in `package.json`).
 
-An installable executable can be built using `yarn package` for your platform in the `/dist` folder. The building is performed using the [electron-builder](https://www.electron.build/) package, and is configured by a section in the `package.json` file.
+## More
 
-## Further Information
-
-User documentation and frequently asked questions are in the upstream [wiki](https://github.com/allusion-app/Allusion/wiki). Notes for contributors (architecture, commands, pitfalls) are in [CLAUDE.md](CLAUDE.md).
+User docs and FAQ: the upstream [wiki](https://github.com/allusion-app/Allusion/wiki). Contributor notes (architecture, commands, pitfalls): [CLAUDE.md](CLAUDE.md).

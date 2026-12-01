@@ -1,65 +1,18 @@
 # Widgets
 
-Widgets are re-usable React components that can be used in any context. This is a complex way to say that the components make no assumptions about the actual application.
+Reusable React components that make no assumptions about the app. The module is written like an external library, so changes here don't ripple through the codebase.
 
-This module is designed as if it was meant to be consumed as an external library. Doing so ensures that making changes will not affect the whole code base (loose coupling instead of tight coupling).
+## Contents
 
-## Content
+- **Common:** Checkbox, Button, ButtonGroup, IconButton, IconSet, Listbox, Option, RadioGroup, Radio, SVG, Tag, Tree, Toggle.
+- **Toolbars** group widgets that control one area of the app; one can also be the app's top command bar. Toolbar, ToolbarButton, MenuButton, ToolbarToggleButton.
+- **Menus** are usually floating panels with commands that run at once. ContextMenu, Menu, MenuCheckboxItem, MenuDivider, MenuItem, MenuRadioGroup, MenuRadioItem, MenuSubItem.
+- **Popovers** use Windows UI names:
+  - a *flyout* is a light container that pops up and is easy to dismiss, e.g. toolbar menus;
+  - a *dialog* asks the user something and traps focus. Use it only for important tasks, such as irreversible ones.
 
-### Common Widgets
-
-- Checkbox
-- Button
-- ButtonGroup
-- IconButton
-- IconSet
-- Listbox
-- Option
-- RadioGroup
-- Radio
-- SVG
-- Tag
-- Tree
-- Toggle
-
-### Command Widgets
-
-#### Toolbar Widgets
-
-Toolbars are any grouping of widgets that control an area/component of the application. It can be **also** used for as a top level application command bar but is not limited to it.
-
-- Toolbar
-- ToolbarButton
-- MenuButton
-- ToolbarToggleButton
-
-#### Menu Widgets
-
-Menus are usually floating panels that show a several commands that the user can execute immediately.
-
-- ContextMenu
-- Menu
-- MenuCheckboxItem
-- MenuDivider
-- MenuItem
-- MenuRadioGroup
-- MenuRadioItem
-- MenuSubItem
-
-### Popover Widgets
-
-Unfortunately naming is inconsistent across literature (hell even in this module) and GUI toolkits because both types of popovers are modal and popovers. For some sanity I chose the Windows UI component names: flyout and dialog.
-
-Flyouts are dismissable light weight containers that 'fly out' (more like pop up) of your application and are the building primitive for the toolbar menu popups as an example.
-Dialogs are containers that contain requests to the user and trap the (keyboard and mouse) focus and cannot be as easily dismissed as flyouts. Due to the heavier user experience it is advised only to use it for important tasks (e.g. unreversable operations).
-
-- Alert
-- Dialog
-- DialogButton
-- DialogActions
-- Flyout
-- Tooltip
+  Alert, Dialog, DialogButton, DialogActions, Flyout, Tooltip.
 
 ## Styling
 
-Each component folder contains one single SASS file named after the folder to avoid having `style.scss` files everywhere.
+Each component folder has one SCSS file named after the folder.
