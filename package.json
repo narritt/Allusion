@@ -4,11 +4,17 @@
   "version": "1.0.0-rc.10",
   "description": "A tool for managing your visual library",
   "main": "build/main.bundle.js",
+  "engines": {
+    "node": ">=22"
+  },
+  "packageManager": "yarn@1.22.22",
   "scripts": {
     "dev": "webpack --watch --config ./webpack.dev.js --progress --color",
     "production": "webpack --config ./webpack.prod.js",
     "start": "electron ./build/main.bundle.js",
-    "lint": "eslint src/**/*{ts,tsx} widgets/**/*{ts,tsx} --fix",
+    "lint": "eslint \"src/**/*.{ts,tsx}\" \"widgets/**/*.{ts,tsx}\" \"common/**/*.ts\" --fix",
+    "lint:check": "eslint \"src/**/*.{ts,tsx}\" \"widgets/**/*.{ts,tsx}\" \"common/**/*.ts\"",
+    "typecheck": "tsc --noEmit --skipLibCheck",
     "test": "jest",
     "package": "yarn build && electron-builder",
     "logo": "ncp ./resources/logo/icns/allusion-logomark-fc.icns ./build/icon.icns && ncp ./resources/logo/ico/allusion-logomark-fc-256x256.ico ./build/icon.ico",
@@ -68,18 +74,25 @@
       "build/**/*",
       "package.json"
     ],
-    "asar": true
+    "asar": true,
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "narritt",
+        "repo": "Allusion"
+      }
+    ]
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/allusion-app/Allusion.git"
+    "url": "git+https://github.com/narritt/Allusion.git"
   },
   "author": "Allusion-App",
-  "license": "ISC",
+  "license": "GPL-3.0-only",
   "bugs": {
-    "url": "https://github.com/allusion-app/Allusion/issues"
+    "url": "https://github.com/narritt/Allusion/issues"
   },
-  "homepage": "https://github.com/allusion-app/Allusion#readme",
+  "homepage": "https://github.com/narritt/Allusion#readme",
   "devDependencies": {
     "@svgr/webpack": "^6.5.1",
     "@types/chrome": "^0.0.195",

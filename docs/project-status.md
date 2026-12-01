@@ -1,19 +1,18 @@
 # Project status
 
-> Snapshot as of **2026-12-01**. The code matches the last upstream commit `631cfb5` (2023-05-30).
+> Snapshot as of **2026-12-01**, after roadmap phase 0 (fork foundation). Apart from phase 0, the code matches the last upstream commit `631cfb5` (2023-05-30).
 > This file is maintained together with the code: when you fix a problem, remove it from here and tick the matching item in [roadmap.md](roadmap.md). Conventions: [documentation.md](documentation.md).
 
 ## Summary
 
-The feature set is mature and well thought out. Typing is strict and lint is almost clean. The hardest parts are well optimized: WASM layout, workers, virtualization.
+The feature set is mature and well thought out. Typing is strict and lint has no errors. The hardest parts are well optimized: WASM layout, workers, virtualization.
 
 Weak spots:
-- the project has been frozen since 2023;
+- upstream development stopped in 2023, and the fork has only just been set up;
 - Electron has long been out of support;
 - renderer code has full Node access;
 - search and data handling have confirmed bugs;
-- tests cover a small part of the code;
-- CI most likely does not work.
+- tests cover a small part of the code.
 
 Overall rating: about **5/10**.
 
@@ -38,8 +37,8 @@ Overall rating: about **5/10**.
 | React / MobX | 18.2 / 6.8 | current major versions |
 | Dexie | 3.2 | — |
 | webpack / Jest | 5 / 29 | — |
-| Rust → WASM | nightly, wasm-bindgen 0.2.80 | toolchain not pinned |
-| Node in CI | 16 | out of support |
+| Rust → WASM | `nightly-2022-02-24` (masonry), `stable-2022-02-24` = 1.59 (exr-decoder); wasm-bindgen 0.2.80 | pinned in each crate's `rust-toolchain.toml`, but from 2022 |
+| Node | 24 in CI (`.nvmrc`), `>=22` required (`engines`) | — |
 
 Size: about 25k lines of TS/TSX (10.2k `.ts` and 14.6k `.tsx`) and about 1.5k lines of Rust.
 
@@ -47,9 +46,10 @@ Size: about 25k lines of TS/TSX (10.2k `.ts` and 14.6k `.tsx`) and about 1.5k li
 
 | Check | Result |
 |---|---|
-| `yarn test` | 4 files, 25 tests, all pass |
-| `tsc --noEmit --skipLibCheck` | 0 errors (without the flag: 27 errors in library declarations caused by `dom` + `webworker`) |
-| ESLint | 9 errors (8 prettier, 1 quotes, all formatting) and 27 warnings (15 `no-unnecessary-condition`, 11 `no-non-null-assertion`, 1 `exhaustive-deps`) |
+| `yarn test` | 5 files, 26 tests, all pass |
+| `yarn typecheck` | 0 errors (with `--skipLibCheck`; without it there are 27 errors in library declarations caused by `dom` + `webworker`) |
+| `yarn lint:check` | 0 errors, 27 warnings (15 `no-unnecessary-condition`, 11 `no-non-null-assertion`, 1 `exhaustive-deps`) |
+| `yarn production` (webpack) | builds; one expected warning: `fsevents` is missing (an optional dependency, macOS only) |
 | `yarn audit` | runtime dependencies: 14 advisories (Electron, electron-updater, ag-psd, others); including dev dependencies: 564 (23 critical, 341 high) |
 
 ## Known bugs
@@ -92,18 +92,16 @@ Each bug was reproduced with a separate probe test. Those tests are not in the r
 
 ## Infrastructure
 
-- **CI** ([.github/workflows](../.github/workflows/)): `actions/checkout@v1`, `setup-node@v1`, `cache@v2`, Node 16, the deprecated `set-output`, CodeQL v1. Most likely broken; it has not been run on the fork. Lint is not part of CI.
-- **Releases** are built by `samuelmeuli/action-electron-builder` on `v*` tags; that action is unmaintained.
-- **Links to upstream:**
-  - `repository` in `package.json`: electron-builder derives the auto-update source from it, so a fork build would update from upstream releases;
-  - `githubUrl` in `common/config.ts`: bug reports go to `allusion-app/VisualLibrary`;
-  - `dev-app-update.yml`;
-  - extension store links.
-- **License:** `LICENSE` is GPL-3.0, but `package.json` says `"ISC"`.
-- **README:** the build badge points to Travis, which no longer works.
-- **Environment:** no `engines` field or `.nvmrc`; no `rust-toolchain.toml`.
-- **WASM:** needs nightly Rust with the removed `stdsimd` gate, so rebuilding on a current toolchain is most likely broken. The built output is committed.
+- **CI** ([test.yml](../.github/workflows/test.yml)): on pushes and PRs to `master` it runs typecheck, lint, tests and the webpack build on Node from `.nvmrc`, skipping the Electron binary download. CodeQL ([codeql-analysis.yml](../.github/workflows/codeql-analysis.yml)) uses `codeql-action` v4.
+- **Releases** ([release.yml](../.github/workflows/release.yml)) haven't been updated: Node 16, `actions/*` v1, and the unmaintained `samuelmeuli/action-electron-builder`. They have not been tested on the fork (roadmap phase 4).
+- **Links to the original project.**
+  - Now point to the fork: `repository`, `bugs` and `homepage` in `package.json`; the auto-update source (`build.publish`, `dev-app-update.yml`); bug reports (`githubUrl`); the releases link in the update dialog; the GitHub link in About.
+  - Kept on purpose: `appId`, the website and the browser extension (see `CLAUDE.md`).
+  - The fork has no releases yet, so a manual "Check for updates" shows an error. The automatic check on startup stays silent.
+- **License:** GPL-3.0 (`LICENSE`); `package.json` now says `GPL-3.0-only`.
+- **Environment:** `engines` (`node >=22`), `packageManager` (`yarn@1.22.22`) and `.nvmrc` (24). The Rust toolchain was already pinned upstream, but to 2022 versions. `masonry` needs nightly gates (`stdsimd`, `atomic_mut_ptr`) that current nightlies no longer have, so the toolchain can't simply be updated. WASM has not been rebuilt in the fork; the built output is committed.
 - **Extension** is Manifest V2: current Chrome no longer runs such extensions.
+- **Duplicate file:** `resources/themes/` contains both `README.md` and `readme.md` with identical content. On case-insensitive filesystems (Windows, macOS) only one of them is checked out.
 
 ## Architecture and tech debt
 
@@ -123,8 +121,9 @@ Covered:
 - `Backend`: tag operations;
 - `TagStore`: tag tree operations;
 - `encodeFilePath`;
-- binary search in the virtualized renderer.
+- binary search in the virtualized renderer;
+- a smoke test that the Jest module mapping works (`tests/module-aliases.test.ts`).
 
 Not covered: search, `FileStore`, `LocationStore` (including startup sync), IPC, the clip server, backups, UI.
 
-Blocker: Jest doesn't understand import aliases (`jest.config.js` has no `moduleNameMapper`), so most stores can't be loaded in tests.
+Jest now resolves the webpack aliases, styles, images and `electron` (as a no-op stub). Still impossible to load: modules that create workers through `import.meta.url` (`entities/Location` and everything that imports it, including `LocationStore` and `RootStore`). Fixing that takes an ESM Jest setup or an `import.meta` transform.
