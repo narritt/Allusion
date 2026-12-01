@@ -21,6 +21,7 @@ import TrayIconMac from '../resources/logo/png/black/allusionTemplate@2x.png'; /
 import ClipServer, { IImportItem } from './clipper/server';
 import { createBugReport, githubUrl } from '../common/config';
 import { IS_DEV, IS_MAC } from '../common/process';
+import { timeout } from '../common/timeout';
 import { TagDTO, ROOT_TAG_ID } from './api/tag';
 import { MainMessenger } from './ipc/main';
 import { WindowSystemButtonPress } from './ipc/messages';
@@ -285,6 +286,27 @@ function createWindow() {
     mainWindow.webContents.openDevTools();
   }
 
+  // Let the renderer save pending changes before the window closes. `app.exit()` (forceRelaunch) skips this.
+  let hasSavedBeforeClose = false;
+  mainWindow.on('close', (e) => {
+    const win = mainWindow;
+    if (hasSavedBeforeClose || win === null || win.webContents.isCrashed()) {
+      return;
+    }
+    e.preventDefault(); // this also cancels app.quit(); the 'closed' handler resumes it
+    Promise.race([
+      MainMessenger.saveBeforeClose(win.webContents),
+      timeout(SAVE_BEFORE_CLOSE_TIMEOUT),
+    ])
+      .catch((err) => console.error('Could not save before closing', err))
+      .finally(() => {
+        hasSavedBeforeClose = true;
+        if (!win.isDestroyed()) {
+          win.close();
+        }
+      });
+  });
+
   // Emitted when the window is closed.
   mainWindow.on('closed', () => {
     // Dereference the window object, usually you would store windows
@@ -293,6 +315,9 @@ function createWindow() {
     mainWindow = null;
     if (previewWindow !== null && !previewWindow.isDestroyed()) {
       previewWindow.close();
+    }
+    if (isQuitting) {
+      app.quit();
     }
   });
 
@@ -404,6 +429,12 @@ function createTrayMenu() {
     tray.on('click', onTrayClick);
   }
 }
+
+// The main window cancels the first quit to save pending changes, then quits again (see createWindow)
+let isQuitting = false;
+app.on('before-quit', () => {
+  isQuitting = true;
+});
 
 // Quit when all windows are closed.
 app.on('window-all-closed', () => {
@@ -747,6 +778,7 @@ MainMessenger.onIsCheckUpdatesOnStartupEnabled(() => preferences.checkForUpdates
 
 // Helper functions and variables/constants
 
+const SAVE_BEFORE_CLOSE_TIMEOUT = 5000;
 const MIN_ZOOM_FACTOR = 0.5;
 const MAX_ZOOM_FACTOR = 2;
 const MIN_WINDOW_WIDTH = 240;

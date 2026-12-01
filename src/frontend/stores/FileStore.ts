@@ -41,6 +41,8 @@ class FileStore {
   private readonly index = new Map<ID, number>();
 
   private filesToSave: Map<ID, FileDTO> = new Map();
+  /** Runs saves one at a time, so a failed save can't be re-queued over a newer one */
+  private saveQueue: Promise<void> = Promise.resolve();
 
   /** The origin of the current files that are shown */
   @observable private content: Content = Content.All;
@@ -51,7 +53,7 @@ class FileStore {
   @observable numMissingFiles = 0;
 
   debouncedRefetch: () => void;
-  debouncedSaveFilesToSave: () => Promise<void>;
+  private debouncedFlushSaves: () => void;
 
   constructor(backend: DataStorage, rootStore: RootStore) {
     this.backend = backend;
@@ -59,7 +61,7 @@ class FileStore {
     makeObservable(this);
 
     this.debouncedRefetch = debounce(this.refetch, 200).bind(this);
-    this.debouncedSaveFilesToSave = debounce(this.saveFilesToSave, 100).bind(this);
+    this.debouncedFlushSaves = debounce(this.flushSaves, 100).bind(this);
   }
 
   @action.bound async readTagsFromFiles(): Promise<void> {
@@ -488,12 +490,39 @@ class FileStore {
     // Each file will call this save() method individually after detecting a change on its observable fields,
     // these can be batched by collecting the changes and debouncing the save operation
     this.filesToSave.set(file.id, file);
-    this.debouncedSaveFilesToSave();
+    this.debouncedFlushSaves();
   }
 
-  private async saveFilesToSave() {
-    await this.backend.saveFiles(Array.from(this.filesToSave.values()));
+  /** Saves pending changes now. Never rejects: on error the files stay pending for the next save. */
+  flushSaves(): Promise<void> {
+    this.saveQueue = this.saveQueue.then(() => this.saveFilesToSave());
+    return this.saveQueue;
+  }
+
+  private async saveFilesToSave(): Promise<void> {
+    if (this.filesToSave.size === 0) {
+      return;
+    }
+    // Take the batch before awaiting: changes made during the save go into the next one
+    const files = Array.from(this.filesToSave.values());
     this.filesToSave.clear();
+    try {
+      await this.backend.saveFiles(files);
+    } catch (e) {
+      console.error('Could not save files', e);
+      for (const file of files) {
+        if (!this.filesToSave.has(file.id)) {
+          this.filesToSave.set(file.id, file);
+        }
+      }
+      AppToaster.show(
+        {
+          message: 'Could not save changes to files. Check the dev console for details',
+          timeout: 0,
+        },
+        'save-files-error',
+      );
+    }
   }
 
   @action recoverPersistentPreferences(): void {

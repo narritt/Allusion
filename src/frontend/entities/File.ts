@@ -88,6 +88,7 @@ export class ClientFile {
     this.tags = observable(this.store.getTags(fileProps.tags));
 
     // observe all changes to observable fields
+    // No `delay`: FileStore.save already batches, and a delayed change can't be saved on window close
     this.saveHandler = reaction(
       // We need to explicitly define which values this reaction should react to
       () => this.serialize(),
@@ -98,7 +99,6 @@ export class ClientFile {
           this.store.save(file);
         }
       },
-      { delay: 500 },
     );
 
     makeObservable(this);

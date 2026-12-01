@@ -50,6 +50,10 @@ async function main(): Promise<void> {
 }
 
 async function runMainApp(db: Dexie, root: Root): Promise<void> {
+  // Registered before the first await, so closing during startup doesn't wait for main's timeout
+  let saveBeforeClose = async () => {};
+  RendererMessenger.onSaveBeforeClose(() => saveBeforeClose());
+
   const defaultBackupDirectory = await RendererMessenger.getDefaultBackupDirectory();
   const backup = new BackupScheduler(db, defaultBackupDirectory);
   const [backend] = await Promise.all([
@@ -58,6 +62,7 @@ async function runMainApp(db: Dexie, root: Root): Promise<void> {
   ]);
 
   const rootStore = await RootStore.main(backend, backup);
+  saveBeforeClose = () => rootStore.fileStore.flushSaves();
 
   RendererMessenger.initialized();
 

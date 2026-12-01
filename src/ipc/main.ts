@@ -1,4 +1,4 @@
-import { BrowserWindow, ipcMain, WebContents } from 'electron';
+import { BrowserWindow, ipcMain, IpcMainEvent, WebContents } from 'electron';
 import {
   ADD_TAGS_TO_FILE,
   CHECK_FOR_UPDATES,
@@ -33,6 +33,8 @@ import {
   RECEIEVE_PREVIEW_FILES,
   RECEIVE_TAGS,
   RELOAD,
+  SAVE_BEFORE_CLOSE,
+  SAVED_BEFORE_CLOSE,
   SEND_PREVIEW_FILES,
   SET_CLIP_SERVER_ENABLED,
   SET_CLIP_SERVER_IMPORT_LOCATION,
@@ -54,10 +56,30 @@ import {
   WINDOW_UNMAXIMIZE,
 } from './messages';
 
+let lastRequestId = 0;
+
+/** Main → renderer request. The reply carries the request id, so concurrent replies don't mix. */
+function request<T>(wc: WebContents, channel: string, replyChannel: string): Promise<T> {
+  const id = ++lastRequestId;
+  return new Promise((resolve) => {
+    const onReply = (_: IpcMainEvent, replyId: number, msg: T) => {
+      if (replyId === id) {
+        ipcMain.removeListener(replyChannel, onReply);
+        resolve(msg);
+      }
+    };
+    ipcMain.on(replyChannel, onReply);
+    wc.send(channel, id);
+  });
+}
+
 export class MainMessenger {
   static onceInitialized = async (): Promise<unknown> => {
     return new Promise((resolve) => ipcMain.once(INITIALIZED, resolve));
   };
+
+  static saveBeforeClose = (wc: WebContents): Promise<void> =>
+    request(wc, SAVE_BEFORE_CLOSE, SAVED_BEFORE_CLOSE);
 
   static onClearDatabase = (cb: () => void) => ipcMain.on(CLEAR_DATABASE, cb);
 

@@ -46,7 +46,7 @@ Size: ~25k lines of TS/TSX (10.2k `.ts`, 14.6k `.tsx`), ~1.5k lines of Rust.
 
 | Check | Result |
 |---|---|
-| `yarn test` | 5 files, 39 tests, all pass (2026-12-02) |
+| `yarn test` | 6 files, 41 tests, all pass (2026-12-02) |
 | `yarn typecheck` | 0 errors (with `--skipLibCheck`; without it, 27 errors in lib declarations from `dom` + `webworker`) |
 | `yarn lint:check` | 0 errors, 27 warnings (15 `no-unnecessary-condition`, 11 `no-non-null-assertion`, 1 `exhaustive-deps`) |
 | `yarn production` | builds; one expected warning: `fsevents` missing (optional, macOS only) |
@@ -57,10 +57,7 @@ Size: ~25k lines of TS/TSX (10.2k `.ts`, 14.6k `.tsx`), ~1.5k lines of Rust.
 Found by reading code, not reproduced.
 
 
-- [FileStore.ts:494-497](../src/frontend/stores/FileStore.ts#L494-L497): `filesToSave.clear()` runs after `await`.
-  - Changes made during a save are lost.
-  - Pending saves aren't flushed on window close: `beforeunload` ([renderer.tsx:161](../src/renderer.tsx#L161)) only closes exiftool.
-  - `debounce` returns `undefined`, not a Promise, so a failed save is an unhandled rejection.
+- [Tag.ts:50-57](../src/frontend/entities/Tag.ts#L50-L57): tags save through a `reaction` with a 500 ms delay, and `TagStore.save` doesn't await or catch `backend.saveTag`. Tag edits in the last 500 ms before closing are lost; a failed save is an unhandled rejection. Files don't have this problem any more (`FileStore.flushSaves`).
 - [backup-scheduler.ts:113-125](../src/backend/backup-scheduler.ts#L113-L125): restore deletes the database without `await` and without a safety copy. A corrupt backup leaves the library empty.
 - [backend.ts:262-265](../src/backend/backend.ts#L262-L265) `clear()`: `Dexie.delete` isn't awaited; the app restarts right after.
 - IPC without request ids: `getTags` ([ipc/main.ts:113](../src/ipc/main.ts#L113)) and `storeFile` ([ipc/renderer.ts:116](../src/ipc/renderer.ts#L116)). Concurrent requests can get each other's replies.
@@ -102,8 +99,8 @@ Found by reading code, not reproduced.
 
 ## Tests
 
-Covered: `Backend` tag operations, `countFiles`, string and date search operators (both `where` and lambda); `TagStore` tag tree operations; `encodeFilePath`; binary search in the virtualized renderer; a smoke test for the Jest module mapping (`tests/module-aliases.test.ts`).
+Covered: `Backend` tag operations, `countFiles`, string and date search operators (both `where` and lambda); `TagStore` tag tree operations; `FileStore` save batching and save errors; `encodeFilePath`; binary search in the virtualized renderer; a smoke test for the Jest module mapping (`tests/module-aliases.test.ts`).
 
-Not covered: tag and number search operators, OR searches, `FileStore`, `LocationStore` (including startup sync), IPC, the clip server, backups, UI.
+Not covered: tag and number search operators, OR searches, the rest of `FileStore`, `LocationStore` (including startup sync), IPC, the clip server, backups, UI.
 
 `LocationStore` and `RootStore` can't be loaded in Jest yet (see "Gotchas" in `CLAUDE.md`). Fix: ESM Jest or an `import.meta` transform.

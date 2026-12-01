@@ -34,6 +34,8 @@ import {
   RECEIEVE_PREVIEW_FILES,
   RECEIVE_TAGS,
   RELOAD,
+  SAVE_BEFORE_CLOSE,
+  SAVED_BEFORE_CLOSE,
   SEND_PREVIEW_FILES,
   SET_CLIP_SERVER_ENABLED,
   SET_CLIP_SERVER_IMPORT_LOCATION,
@@ -55,8 +57,18 @@ import {
   WINDOW_UNMAXIMIZE,
 } from './messages';
 
+/** Answers a main → renderer request, echoing its request id (see `request` in ./main.ts) */
+function onRequest<T>(channel: string, replyChannel: string, handler: () => Promise<T>) {
+  ipcRenderer.on(channel, async (_, id: number) => {
+    ipcRenderer.send(replyChannel, id, await handler());
+  });
+}
+
 export class RendererMessenger {
   static initialized = () => ipcRenderer.send(INITIALIZED);
+
+  static onSaveBeforeClose = (save: () => Promise<void>) =>
+    onRequest(SAVE_BEFORE_CLOSE, SAVED_BEFORE_CLOSE, save);
 
   static clearDatabase = () => ipcRenderer.send(CLEAR_DATABASE);
 

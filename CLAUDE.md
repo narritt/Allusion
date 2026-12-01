@@ -50,7 +50,7 @@ Yarn 1. If `yarn` isn't installed: `npx yarn@1.22.22 <command>`.
 
 **State.** MobX. `RootStore` creates `TagStore`, `FileStore`, `LocationStore`, `UiStore`, `SearchStore`, `ExifIO` and `ImageLoader`. Stores reach each other through `rootStore`. `src/frontend/entities/Client*` wrap DTOs. On startup the **whole files table** goes into `fileStore.fileList`; files with hidden tags are filtered in memory.
 
-**Saving files.** A `reaction` in `ClientFile` calls `fileStore.save()`, which batches (debounces) into `backend.saveFiles`. Change the entity, don't write to the backend.
+**Saving files.** A `reaction` in `ClientFile` calls `fileStore.save()`, which batches (debounces) into `backend.saveFiles`. Change the entity, don't write to the backend. When the main window closes, main asks the renderer to flush pending saves (`SAVE_BEFORE_CLOSE`, 5 s timeout); `app.exit()` (relaunch) skips this.
 
 **Search.** `UiStore.searchCriteriaList` → `ConditionDTO[]` → `backend.searchFiles`. The first condition uses an index (Dexie `where`); the rest run as JS lambdas. OR mode uses a `where…or` chain if every condition is indexable. So each operator exists **twice** (`filter*Where`, `filter*Lambda`), and both must return the same results.
 
