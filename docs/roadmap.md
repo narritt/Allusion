@@ -1,67 +1,37 @@
 # Roadmap
 
-Phases are in priority order. Items inside a phase are mostly independent of each other. The reasons and details for each problem are in [project-status.md](project-status.md); conventions for this file are in [documentation.md](documentation.md).
+Phases in priority order; items within a phase are mostly independent. Details on each problem: [project-status.md](project-status.md). Conventions: [documentation.md](documentation.md).
 
-An item is done when it is merged into `master`, the checks (`yarn typecheck`, `yarn lint:check`, `yarn test`) are green, and `project-status.md` is updated.
+An item is done when it is merged into `master`, `yarn typecheck`, `yarn lint:check` and `yarn test` are green, and `project-status.md` is updated.
 
-## Phase 0. Fork foundation
-
-- [x] Fork `narritt/Allusion`, with remotes `origin` (the fork) and `upstream` (the original; pushing to it is disabled)
-- [x] Claude Code documentation: `CLAUDE.md`, `.claude/rules/`, `docs/` (status, roadmap, documentation guide) — #1
-- [x] **CI.** `actions/*` v7, Node from `.nvmrc`, `yarn install --frozen-lockfile` without the Electron binary. Steps: typecheck, lint (errors fail), tests, webpack build. CodeQL moved to v4, and the Travis badge in the README replaced with a CI badge
-- [x] **Jest.** `moduleNameMapper` for the webpack aliases, styles, images and `electron`, plus a smoke test. Modules that use `import.meta.url` still can't be loaded (see phase 3)
-- [x] **Environment.** `engines` (`node >=22`), `packageManager` (`yarn@1.22.22`), `.nvmrc` (24). The Rust toolchain turned out to be pinned upstream already (`rust-toolchain.toml` in each crate)
-- [x] **Detach from upstream.**
-  - `repository`, `bugs`, `homepage` and `build.publish` in `package.json`, plus `dev-app-update.yml`, now point to the fork;
-  - bug reports, the releases link in the update dialog and the GitHub link in About also point to the fork;
-  - the website and extension links are kept;
-  - `appId` stays the same;
-  - the license field in `package.json` is `GPL-3.0-only`
-- [x] Fixed the 9 ESLint errors (formatting); 27 warnings remain
+## Phase 0. Fork foundation: done ([#1](https://github.com/narritt/Allusion/pull/1), [#2](https://github.com/narritt/Allusion/pull/2))
 
 ## Phase 1. Data correctness
 
-- [ ] Fix the 5 confirmed bugs in `src/backend/backend.ts` (`countFiles`, `mergeTags`, "date equals", the ignoreCase operators, letter case in `equals`). Add regression tests where the problematic condition is not first, and re-enable the `mergeTags` test
-- [ ] `FileStore.saveFilesToSave`:
-  - take the pending changes before `await`;
-  - save pending changes when the window closes;
-  - handle save errors
-- [ ] Safe restore from backup: make a safety copy before restoring, wait for `Dexie.delete`, roll back if the import fails. Same for `Backend.clear()`
-- [ ] IPC:
-  - add request ids to main → renderer requests (`getTags`, `storeFile`);
-  - `onceInitialized` must wait for the main window specifically, so the extension's import queue is not lost
-- [ ] Small bugs:
-  - `f.locationId` in the preview window;
-  - check excluded subfolders with a path separator;
-  - limit the depth of `getDirectoryTree` and don't follow symlinks;
-  - `indexOf` returning `-1` in `setFirstItem`
+- [ ] Fix the 5 confirmed bugs in `src/backend/backend.ts`: `countFiles`, `mergeTags`, "date equals", the ignoreCase operators, letter case in `equals`. Add regression tests with the bad condition not first; re-enable the `mergeTags` test
+- [ ] `FileStore.saveFilesToSave`: take pending changes before `await`, save them when the window closes, handle save errors
+- [ ] Safe backup restore: make a safety copy first, await `Dexie.delete`, roll back if the import fails. Same for `Backend.clear()`
+- [ ] IPC: request ids for main → renderer requests (`getTags`, `storeFile`); `onceInitialized` must wait for the main window, so the extension's import queue isn't lost
+- [ ] Small bugs: `f.locationId` in the preview window; path separator when checking excluded subfolders; depth limit and no symlinks in `getDirectoryTree`; `indexOf` returning `-1` in `setFirstItem`
 
 ## Phase 2. Security and dependencies
 
-- [ ] Clip server:
-  - a secret token known to the extension, and/or an Origin check;
-  - a limit on request body size;
-  - an allowlist of file extensions;
-  - don't return exception text in responses
-- [ ] Upgrade Electron step by step (21 → a currently supported version), together with electron-builder and electron-updater. First list the breaking changes in the APIs used in `src/main.ts` and in the workers
-- [ ] Update `ag-psd` and the other runtime dependencies with advisories; re-run `yarn audit`
-- [ ] Turn off `nodeIntegrationInSubFrames` and tighten the CSP. This is possible without a big refactor
+- [ ] Clip server: a secret token known to the extension and/or an Origin check; body size limit; file extension allowlist; no exception text in responses
+- [ ] Upgrade Electron step by step from 21 to a supported version, with electron-builder and electron-updater. First list the breaking changes in APIs used by `src/main.ts` and the workers
+- [ ] Update `ag-psd` and other runtime dependencies with advisories; re-run `yarn audit`
+- [ ] Turn off `nodeIntegrationInSubFrames` and tighten the CSP (no big refactor needed)
 
 ## Phase 3. Architecture and scalability
 
-- [ ] Remove direct access to the filesystem, exiftool and the database from UI code:
-  - put these calls behind explicit interfaces;
-  - move them into a preload script with `contextBridge`, or into a separate utility process.
-
-  This must be done before `contextIsolation` can be turned on and `nodeIntegration` turned off
-- [ ] Stop keeping the whole library in memory: paged or virtual queries, and filter hidden tags inside the query
-- [ ] Move startup location sync into a worker, and skip rescanning folders that haven't changed
+- [ ] Move filesystem, exiftool and database access out of UI code: first behind explicit interfaces, then into a `contextBridge` preload or a utility process. Required before `contextIsolation` can go on and `nodeIntegration` off
+- [ ] Stop keeping the whole library in memory: paged or virtual queries, hidden-tag filtering inside the query
+- [ ] Run startup location sync in a worker; skip unchanged folders
 - [ ] Split `UiStore` (dialogs, selection, search, view settings)
-- [ ] Cover `FileStore`, `LocationStore` (startup sync), search and backups with tests. For `LocationStore` and `RootStore`, Jest first has to handle `import.meta.url` (ESM Jest or a transform)
+- [ ] Tests for `FileStore`, `LocationStore` (startup sync), search and backups. `LocationStore` and `RootStore` first need Jest to handle `import.meta.url` (ESM Jest or a transform)
 
 ## Phase 4. Ecosystem and releases
 
-- [ ] Move the browser extension to Manifest V3
-- [ ] WASM: move from the 2022 toolchains (`nightly-2022-02-24`, Rust 1.59) to a current one, replacing the removed nightly gates `stdsimd` and `atomic_mut_ptr`; build WASM in CI
-- [ ] Release pipeline for the fork: rewrite `release.yml` (Node 16, `actions/*` v1 and an unmaintained action right now), code signing, the first fork release (auto-update already points to it)
-- [ ] Migrate from legacy MobX decorators to standard decorators and move to TypeScript 5
+- [ ] Browser extension to Manifest V3
+- [ ] WASM: move from the 2022 toolchains (`nightly-2022-02-24`, Rust 1.59) to current ones, replacing the removed nightly gates `stdsimd` and `atomic_mut_ptr`; build WASM in CI
+- [ ] Fork release pipeline: rewrite `release.yml` (now Node 16, `actions/*` v1, an unmaintained action), code signing, first fork release (auto-update already points to it)
+- [ ] Move from legacy MobX decorators to standard ones, and to TypeScript 5
