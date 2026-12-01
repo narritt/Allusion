@@ -1,82 +1,47 @@
-# This is the config for the github actions that test commits and builds
-name: Build/test
+# Checks every push to master and every pull request into master:
+# type check, lint, tests and a production webpack build.
+name: CI
 
 on:
-  # Test all commits to master
   push:
     branches:
       - master
-  # Only test pull requests to master
   pull_request:
     branches:
       - master
 
+permissions:
+  contents: read
+
 jobs:
-  test:
-    name: Test Code
+  check:
+    name: Type check, lint, test, build
     runs-on: ubuntu-latest
+    env:
+      # Neither the tests nor the webpack build need the Electron binary (~100 MB).
+      ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
 
     steps:
       - name: Check out Git repository
-        uses: actions/checkout@v1
+        uses: actions/checkout@v7
 
-      - name: Install Node.js, NPM and Yarn
-        uses: actions/setup-node@v1
+      - name: Install Node.js
+        uses: actions/setup-node@v7
         with:
-          node-version: 16
-
-      - name: Get yarn cache directory path
-        id: yarn-cache-dir-path
-        run: echo "::set-output name=dir::$(yarn cache dir)"
-
-      - name: Cache node modules
-        uses: actions/cache@v2
-        id: yarn-cache
-        with:
-          path: ${{ steps.yarn-cache-dir-path.outputs.dir }}
-          key: ${{ runner.os }}-yarn-${{ hashFiles('**/yarn.lock') }}
-          restore-keys: |
-            ${{ runner.os }}-yarn-
+          node-version-file: .nvmrc
+          cache: yarn
 
       - name: Install dependencies
-        run: yarn install
+        run: yarn install --frozen-lockfile
 
-      - name: Run tests
-        run: yarn test
+      - name: Type check
+        run: yarn typecheck
 
-  build:
-    # Release action already runs the build script
-    if: github.ref != 'refs/heads/master'
-    name: Test Build
-    runs-on: ubuntu-latest
+      - name: Lint
+        run: yarn lint:check
 
-    steps:
-      - name: Check out Git repository
-        uses: actions/checkout@v1
+      - name: Test
+        run: yarn test --silent
 
-      - name: Install Node.js, NPM and Yarn
-        uses: actions/setup-node@v1
-        with:
-          node-version: 16
-          github_token: ${{ secrets.github_token }}
-
-      - name: Get yarn cache directory path
-        id: yarn-cache-dir-path
-        run: echo "::set-output name=dir::$(yarn cache dir)"
-
-      - name: Cache node modules
-        uses: actions/cache@v2
-        id: yarn-cache
-        with:
-          path: ${{ steps.yarn-cache-dir-path.outputs.dir }}
-          key: ${{ runner.os }}-yarn-${{ hashFiles('**/yarn.lock') }}
-          restore-keys: |
-            ${{ runner.os }}-yarn-
-
-      - name: Install dependencies
-        run: yarn install
-
-      - name: Build app
-        uses: samuelmeuli/action-electron-builder@v1
-        with:
-          github_token: ${{ secrets.github_token }}
+      - name: Build (webpack, production)
+        run: yarn production

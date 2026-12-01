@@ -3,6 +3,7 @@ import React from 'react';
 import PopupWindow from '../components/PopupWindow';
 import { useStore } from '../contexts/StoreContext';
 
+import { githubUrl } from 'common/config';
 import Logo_About from 'resources/images/helpcenter/logo-about-helpcenter-dark.jpg';
 import { RendererMessenger } from 'src/ipc/renderer';
 import ExternalLink from '../components/ExternalLink';
@@ -33,9 +34,7 @@ const About = observer(() => {
           <li>General information</li>
           <li>Download the latest version</li>
         </ul>
-        <ExternalLink url="https://github.com/allusion-app/Allusion">
-          github.com/allusion-app/Allusion
-        </ExternalLink>
+        <ExternalLink url={githubUrl}>{githubUrl.replace('https://', '')}</ExternalLink>
         <ul>
           <li>🤓 View the source code</li>
           <li>🐛 Provide feedback and report bugs</li>
