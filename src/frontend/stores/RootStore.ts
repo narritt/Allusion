@@ -169,6 +169,12 @@ class RootStore {
   }
 
   async clearDatabase(): Promise<void> {
+    try {
+      await this.#backup.backupBeforeReset('before-clear');
+    } catch (e) {
+      // Not fatal: clearing is also the way out of a broken database (ErrorBoundary)
+      console.error('Could not back up before clearing the database', e);
+    }
     await this.#backend.clear();
     RendererMessenger.clearDatabase();
     this.uiStore.clearPersistentPreferences();

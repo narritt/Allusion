@@ -217,7 +217,7 @@ class UiStore {
   }
 
   @action.bound setFirstItem(index: number = 0): void {
-    if (isFinite(index) && index < this.rootStore.fileStore.fileList.length) {
+    if (isFinite(index) && index >= 0 && index < this.rootStore.fileStore.fileList.length) {
       this.firstItem = index;
     }
   }

@@ -261,7 +261,7 @@ export default class Backend implements DataStorage {
 
   async clear(): Promise<void> {
     console.info('IndexedDB: Clearing database...');
-    Dexie.delete(this.#db.name);
+    await this.#db.delete();
   }
 }
 

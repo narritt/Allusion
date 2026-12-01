@@ -1,6 +1,6 @@
 # Project status
 
-> Snapshot of **2026-12-01**, after roadmap phase 0. Apart from phase 0, the code is upstream's last commit `631cfb5` (2023-05-30).
+> Snapshot of **2026-12-02**, after roadmap phase 1. Apart from phases 0 and 1, the code is upstream's last commit `631cfb5` (2023-05-30).
 > When you fix a problem, delete it here and tick its item in [roadmap.md](roadmap.md). Conventions: [documentation.md](documentation.md).
 
 ## Summary
@@ -11,7 +11,6 @@ Weak spots:
 - upstream stopped in 2023; the fork has just started;
 - Electron is long out of support;
 - renderer code has full Node access;
-- saving, backup restore and IPC have known bugs;
 - few tests.
 
 Overall: about **5/10**.
@@ -46,7 +45,7 @@ Size: ~25k lines of TS/TSX (10.2k `.ts`, 14.6k `.tsx`), ~1.5k lines of Rust.
 
 | Check | Result |
 |---|---|
-| `yarn test` | 5 files, 39 tests, all pass (2026-12-02) |
+| `yarn test` | 8 files, 47 tests, all pass (2026-12-02) |
 | `yarn typecheck` | 0 errors (with `--skipLibCheck`; without it, 27 errors in lib declarations from `dom` + `webworker`) |
 | `yarn lint:check` | 0 errors, 27 warnings (15 `no-unnecessary-condition`, 11 `no-non-null-assertion`, 1 `exhaustive-deps`) |
 | `yarn production` | builds; one expected warning: `fsevents` missing (optional, macOS only) |
@@ -56,23 +55,13 @@ Size: ~25k lines of TS/TSX (10.2k `.ts`, 14.6k `.tsx`), ~1.5k lines of Rust.
 
 Found by reading code, not reproduced.
 
-
-- [FileStore.ts:494-497](../src/frontend/stores/FileStore.ts#L494-L497): `filesToSave.clear()` runs after `await`.
-  - Changes made during a save are lost.
-  - Pending saves aren't flushed on window close: `beforeunload` ([renderer.tsx:161](../src/renderer.tsx#L161)) only closes exiftool.
-  - `debounce` returns `undefined`, not a Promise, so a failed save is an unhandled rejection.
-- [backup-scheduler.ts:113-125](../src/backend/backup-scheduler.ts#L113-L125): restore deletes the database without `await` and without a safety copy. A corrupt backup leaves the library empty.
-- [backend.ts:262-265](../src/backend/backend.ts#L262-L265) `clear()`: `Dexie.delete` isn't awaited; the app restarts right after.
-- IPC without request ids: `getTags` ([ipc/main.ts:113](../src/ipc/main.ts#L113)) and `storeFile` ([ipc/renderer.ts:116](../src/ipc/renderer.ts#L116)). Concurrent requests can get each other's replies.
-- `onceInitialized` ([ipc/main.ts:58](../src/ipc/main.ts#L58)) fires for any window. If Quick View loads first, the extension's import queue ([main.ts:332-339](../src/main.ts#L332-L339)) goes to a main window that isn't ready, and is then deleted. Tags set in the extension are lost.
-- [renderer.tsx:190](../src/renderer.tsx#L190): compares `l.id === f.id` instead of `f.locationId`. Locations reload every time Quick View opens.
-- [renderer.tsx:197](../src/renderer.tsx#L197): if the active file isn't in `ids`, `indexOf` gives `-1`, and it reaches `setFirstItem`.
-- [Location.ts:286](../src/frontend/entities/Location.ts#L286), [:320](../src/frontend/entities/Location.ts#L320): excluded subfolders are checked with `startsWith` without a path separator. Excluding `/a/b` also hides `/a/b2`.
-- [Location.ts:333](../src/frontend/entities/Location.ts#L333) `getDirectoryTree`: no depth limit, follows symlinks. A symlink loop hangs it.
+- [Tag.ts:50-57](../src/frontend/entities/Tag.ts#L50-L57): tags save through a `reaction` with a 500 ms delay, and `TagStore.save` doesn't await or catch `backend.saveTag`. Tag edits in the last 500 ms before closing are lost; a failed save is an unhandled rejection. Files don't have this problem any more (`FileStore.flushSaves`).
+- [backup-scheduler.ts:151-152](../src/backend/backup-scheduler.ts#L151-L152): after a failed restore is rolled back, the main window reopens the database, but Quick View's connection stays closed until restart.
+- Symlinked subfolders: `getDirectoryTree` ([fs.ts](../common/fs.ts)) skips them, so they can't be excluded as sub-locations, but the folder watcher (chokidar, follows symlinks by default) still imports their files.
 
 ## Security
 
-- All windows have `nodeIntegration: true` and `contextIsolation: false`; the main window also has `nodeIntegrationInSubFrames: true` ([main.ts:93-98](../src/main.ts#L93-L98), [:355-359](../src/main.ts#L355-L359)). Any XSS runs code on the machine. The CSP limits only `script-src` and `worker-src`.
+- All windows have `nodeIntegration: true` and `contextIsolation: false`; the main window also has `nodeIntegrationInSubFrames: true` ([main.ts:93-98](../src/main.ts#L93-L98), [:380-384](../src/main.ts#L380-L384)). Any XSS runs code on the machine. The CSP limits only `script-src` and `worker-src`.
 - The clip server ([server.ts:204-258](../src/clipper/server.ts#L204-L258)) is plain HTTP on `localhost:5454`, off by default, turned on in settings.
   - No auth, no Origin check. Any website can send a `text/plain` POST (no CORS preflight) and write a file with any extension into the import folder.
   - No limit on body size.
@@ -102,8 +91,8 @@ Found by reading code, not reproduced.
 
 ## Tests
 
-Covered: `Backend` tag operations, `countFiles`, string and date search operators (both `where` and lambda); `TagStore` tag tree operations; `encodeFilePath`; binary search in the virtualized renderer; a smoke test for the Jest module mapping (`tests/module-aliases.test.ts`).
+Covered: `Backend` tag operations, `countFiles`, string and date search operators (both `where` and lambda); `TagStore` tag tree operations; `FileStore` save batching and save errors; backup restore and its rollback; main → renderer request ids and `onceInitialized`; `encodeFilePath`, `getDirectoryTree`; binary search in the virtualized renderer; a smoke test for the Jest module mapping (`tests/module-aliases.test.ts`).
 
-Not covered: tag and number search operators, OR searches, `FileStore`, `LocationStore` (including startup sync), IPC, the clip server, backups, UI.
+Not covered: tag and number search operators, OR searches, the rest of `FileStore`, `LocationStore` (including startup sync), the rest of IPC, the clip server, auto-backup scheduling, UI.
 
 `LocationStore` and `RootStore` can't be loaded in Jest yet (see "Gotchas" in `CLAUDE.md`). Fix: ESM Jest or an `import.meta` transform.

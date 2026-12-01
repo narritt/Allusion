@@ -41,6 +41,9 @@ export const WINDOW_UNMAXIMIZE = 'WINDOW_UNMAXIMIZE';
 export const WINDOW_FOCUS = 'WINDOW_FOCUS';
 export const WINDOW_BLUR = 'WINDOW_BLUR';
 export const IS_MAXIMIZED = 'IS_MAXIMIZED';
+/** Main → renderer request (with a request id) to save pending changes before the window closes */
+export const SAVE_BEFORE_CLOSE = 'SAVE_BEFORE_CLOSE';
+export const SAVED_BEFORE_CLOSE = 'SAVED_BEFORE_CLOSE';
 
 /////////////////// Window system buttons ////////////////////
 export const WINDOW_SYSTEM_BUTTON_PRESS = 'WINDOW_SYSTEM_BUTTON_PRESS';
@@ -65,7 +68,6 @@ export type StoreFileMessage = {
   imgBase64: string;
 };
 
-export const STORE_FILE_REPLY = 'STORE_FILE_REPLY';
 export type StoreFileReplyMessage = {
   downloadPath: string;
 };

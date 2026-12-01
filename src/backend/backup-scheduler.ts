@@ -112,18 +112,50 @@ export default class BackupScheduler implements DataBackup {
     await fse.writeFile(path, await blob.text());
   }
 
-  async restoreFromFile(path: string): Promise<void> {
-    console.info('IndexedDB: Importing database backup...', path);
+  /** Writes `<backup directory>/<name>.json` before an operation that replaces the database */
+  async backupBeforeReset(name: string): Promise<string> {
+    const filePath = path.join(this.#backupDirectory, `${name}.json`);
+    await this.backupToFile(filePath);
+    return filePath;
+  }
 
-    const buffer = await fse.readFile(path);
-    const blob = new Blob([buffer]);
+  /**
+   * Replaces the database with a backup. If the import fails, the previous data is restored and the
+   * database is reopened, so the app keeps working. Afterwards, the app must restart.
+   */
+  async restoreFromFile(filePath: string): Promise<void> {
+    console.info('IndexedDB: Importing database backup...', filePath);
+
+    const blob = new Blob([await fse.readFile(filePath)]);
+    // Checks before touching the database: importDB imports into the database named in the file
+    const { databaseName } = (await peakImportFile(blob)).data;
+    if (databaseName !== this.#db.name) {
+      throw new Error(`Backup is of database "${databaseName}", expected "${this.#db.name}"`);
+    }
+    await this.peekFile(filePath);
+
+    const safetyPath = await this.backupBeforeReset('before-restore');
 
     console.debug('Clearing database...');
-    Dexie.delete(this.#db.name);
-
-    await importDB(blob);
-    // There also is "importInto" which as an "clearTablesBeforeImport" option,
-    // but that didn't seem to work correctly (files were always re-created after restarting for some reason)
+    await this.#db.delete();
+    try {
+      // There also is "importInto" which as an "clearTablesBeforeImport" option,
+      // but that didn't seem to work correctly (files were always re-created after restarting for some reason)
+      (await importDB(blob)).close();
+    } catch (e) {
+      console.error('Could not import backup, rolling back', e);
+      try {
+        // A failed import leaves an empty database: replace it with the safety copy
+        await Dexie.delete(this.#db.name);
+        (await importDB(new Blob([await fse.readFile(safetyPath)]))).close();
+        // shortcut: Quick View's connection also closed on delete and stays closed until restart
+        await this.#db.open();
+      } catch (rollbackError) {
+        console.error('Could not roll back', rollbackError);
+        throw new Error(`Restore failed and so did the rollback. Your data is in ${safetyPath}`);
+      }
+      throw e;
+    }
   }
 
   async peekFile(path: string): Promise<[numTags: number, numFiles: number]> {

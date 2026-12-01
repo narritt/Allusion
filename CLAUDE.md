@@ -46,11 +46,11 @@ Yarn 1. If `yarn` isn't installed: `npx yarn@1.22.22 <command>`.
 
 **Two windows, one bundle.** The main window and Quick View load the same `index.html`. Quick View adds `?preview=true` (`IS_PREVIEW_WINDOW` in `common/window.ts`), and `src/renderer.tsx` picks `RootStore.main()` or `RootStore.preview()`. Closing Quick View only hides it. Both share one IndexedDB.
 
-**Data.** IndexedDB via Dexie. Schema and migrations: `src/backend/config.ts`. Contract: `src/api/data-storage.ts`, DTOs in `src/api/`. Implementation: `src/backend/backend.ts` (runs in the renderer despite the name). Every write calls `notifyChange`, and `BackupScheduler` writes a JSON auto-backup to `userData/backups`.
+**Data.** IndexedDB via Dexie. Schema and migrations: `src/backend/config.ts`. Contract: `src/api/data-storage.ts`, DTOs in `src/api/`. Implementation: `src/backend/backend.ts` (runs in the renderer despite the name). Every write calls `notifyChange`, and `BackupScheduler` writes a JSON auto-backup to `userData/backups`. Restore and clear first write `before-restore.json` / `before-clear.json` there; a failed restore rolls back.
 
 **State.** MobX. `RootStore` creates `TagStore`, `FileStore`, `LocationStore`, `UiStore`, `SearchStore`, `ExifIO` and `ImageLoader`. Stores reach each other through `rootStore`. `src/frontend/entities/Client*` wrap DTOs. On startup the **whole files table** goes into `fileStore.fileList`; files with hidden tags are filtered in memory.
 
-**Saving files.** A `reaction` in `ClientFile` calls `fileStore.save()`, which batches (debounces) into `backend.saveFiles`. Change the entity, don't write to the backend.
+**Saving files.** A `reaction` in `ClientFile` calls `fileStore.save()`, which batches (debounces) into `backend.saveFiles`. Change the entity, don't write to the backend. When the main window closes, main asks the renderer to flush pending saves (`SAVE_BEFORE_CLOSE`, 5 s timeout); `app.exit()` (relaunch) skips this.
 
 **Search.** `UiStore.searchCriteriaList` → `ConditionDTO[]` → `backend.searchFiles`. The first condition uses an index (Dexie `where`); the rest run as JS lambdas. OR mode uses a `where…or` chain if every condition is indexable. So each operator exists **twice** (`filter*Where`, `filter*Lambda`), and both must return the same results.
 
@@ -73,7 +73,7 @@ Yarn 1. If `yarn` isn't installed: `npx yarn@1.22.22 <command>`.
 
 ## Gotchas
 
-- Jest maps the webpack aliases, stubs styles and images, and replaces `electron` with a no-op stub (`moduleNameMapper` in `jest.config.js`). It also deletes the global `structuredClone`: Node's version clones Dates from another realm, and fake-indexeddb then doesn't index them (`tests/setup/indexeddb.js`). It **can't load** modules that create workers via `new URL(..., import.meta.url)`: ts-jest outputs CommonJS. That rules out `entities/Location` and its importers, including `LocationStore` and `RootStore`.
+- Jest maps the webpack aliases, stubs styles and images, and replaces `electron` with a no-op stub (`moduleNameMapper` in `jest.config.js`), and compiles with `esModuleInterop` so `import fse from 'fs-extra'` works. It also deletes the global `structuredClone`: Node's version clones Dates from another realm, and fake-indexeddb then doesn't index them (`tests/setup/indexeddb.js`). It **can't load** modules that create workers via `new URL(..., import.meta.url)`: ts-jest outputs CommonJS. That rules out `entities/Location` and its importers, including `LocationStore` and `RootStore`.
 - MobX is configured with `observableRequiresReaction` (`RootStore.ts`): reading an observable outside a reaction or action warns. In async code and event handlers, read inside `runInAction(() => …)`.
 - `retainArray` (`common/core.ts`) filters **in place**; on a `slice()` copy it does nothing.
 - `thumbnailPath` may end with `?v=1`. Strip it before touching the filesystem.

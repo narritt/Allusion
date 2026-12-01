@@ -1,4 +1,4 @@
-import { BrowserWindow, ipcMain, WebContents } from 'electron';
+import { BrowserWindow, ipcMain, IpcMainEvent, WebContents } from 'electron';
 import {
   ADD_TAGS_TO_FILE,
   CHECK_FOR_UPDATES,
@@ -33,6 +33,8 @@ import {
   RECEIEVE_PREVIEW_FILES,
   RECEIVE_TAGS,
   RELOAD,
+  SAVE_BEFORE_CLOSE,
+  SAVED_BEFORE_CLOSE,
   SEND_PREVIEW_FILES,
   SET_CLIP_SERVER_ENABLED,
   SET_CLIP_SERVER_IMPORT_LOCATION,
@@ -41,7 +43,6 @@ import {
   SET_THEME,
   SET_ZOOM_FACTOR,
   STORE_FILE,
-  STORE_FILE_REPLY,
   SYSTEM_PATHS,
   TOGGLE_CHECK_UPDATES_ON_STARTUP,
   TOGGLE_DEV_TOOLS,
@@ -54,10 +55,38 @@ import {
   WINDOW_UNMAXIMIZE,
 } from './messages';
 
+let lastRequestId = 0;
+
+/** Main → renderer request. The reply carries the request id, so concurrent replies don't mix. */
+function request<T>(wc: WebContents, channel: string, replyChannel: string): Promise<T> {
+  const id = ++lastRequestId;
+  return new Promise((resolve) => {
+    const onReply = (_: IpcMainEvent, replyId: number, msg: T) => {
+      if (replyId === id) {
+        ipcMain.removeListener(replyChannel, onReply);
+        resolve(msg);
+      }
+    };
+    ipcMain.on(replyChannel, onReply);
+    wc.send(channel, id);
+  });
+}
+
 export class MainMessenger {
-  static onceInitialized = async (): Promise<unknown> => {
-    return new Promise((resolve) => ipcMain.once(INITIALIZED, resolve));
-  };
+  /** Resolves when the renderer in `wc` has initialized; other windows' INITIALIZED is ignored */
+  static onceInitialized = (wc: WebContents): Promise<void> =>
+    new Promise((resolve) => {
+      const onInitialized = (e: IpcMainEvent) => {
+        if (e.sender === wc) {
+          ipcMain.removeListener(INITIALIZED, onInitialized);
+          resolve();
+        }
+      };
+      ipcMain.on(INITIALIZED, onInitialized);
+    });
+
+  static saveBeforeClose = (wc: WebContents): Promise<void> =>
+    request(wc, SAVE_BEFORE_CLOSE, SAVED_BEFORE_CLOSE);
 
   static onClearDatabase = (cb: () => void) => ipcMain.on(CLEAR_DATABASE, cb);
 
@@ -111,12 +140,7 @@ export class MainMessenger {
   static onGetZoomFactor = (cb: () => number) =>
     ipcMain.on(GET_ZOOM_FACTOR, (e) => (e.returnValue = cb()));
 
-  static getTags = async (wc: WebContents): Promise<TagsMessage> => {
-    wc.send(GET_TAGS);
-    return new Promise((resolve) =>
-      ipcMain.once(RECEIVE_TAGS, (_, msg: TagsMessage) => resolve(msg)),
-    );
-  };
+  static getTags = (wc: WebContents): Promise<TagsMessage> => request(wc, GET_TAGS, RECEIVE_TAGS);
 
   static onSetClipServerEnabled = (cb: (msg: ClipServerEnabledMessage) => void) =>
     ipcMain.on(SET_CLIP_SERVER_ENABLED, (_, msg: ClipServerEnabledMessage) => cb(msg));
@@ -151,10 +175,12 @@ export class MainMessenger {
   static sendClosedPreviewWindow = (wc: WebContents) => wc.send(CLOSED_PREVIEW_WINDOW);
 
   static onStoreFile = (getDownloadPath: (msg: StoreFileMessage) => Promise<string>) =>
-    ipcMain.on(STORE_FILE, async (e, msg: StoreFileMessage) => {
-      const downloadPath = await getDownloadPath(msg);
-      e.sender.send(STORE_FILE_REPLY, { downloadPath } as StoreFileReplyMessage);
-    });
+    ipcMain.handle(
+      STORE_FILE,
+      async (_, msg: StoreFileMessage): Promise<StoreFileReplyMessage> => ({
+        downloadPath: await getDownloadPath(msg),
+      }),
+    );
 
   static onDragExport = (cb: (msg: DragExportMessage) => void) =>
     ipcMain.on(DRAG_EXPORT, (_, msg: DragExportMessage) => cb(msg));

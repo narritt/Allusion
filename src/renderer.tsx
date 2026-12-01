@@ -50,6 +50,10 @@ async function main(): Promise<void> {
 }
 
 async function runMainApp(db: Dexie, root: Root): Promise<void> {
+  // Registered before the first await, so closing during startup doesn't wait for main's timeout
+  let saveBeforeClose = async () => {};
+  RendererMessenger.onSaveBeforeClose(() => saveBeforeClose());
+
   const defaultBackupDirectory = await RendererMessenger.getDefaultBackupDirectory();
   const backup = new BackupScheduler(db, defaultBackupDirectory);
   const [backend] = await Promise.all([
@@ -58,6 +62,7 @@ async function runMainApp(db: Dexie, root: Root): Promise<void> {
   ]);
 
   const rootStore = await RootStore.main(backend, backup);
+  saveBeforeClose = () => rootStore.fileStore.flushSaves();
 
   RendererMessenger.initialized();
 
@@ -187,14 +192,17 @@ async function runPreviewApp(db: Dexie, root: Root): Promise<void> {
         // If a file has a location we don't know about (e.g. when a new location was added to the main window),
         // re-fetch the locations in the preview window
         const hasNewLocation = runInAction(() =>
-          files.some((f) => !rootStore.locationStore.locationList.find((l) => l.id === f.id)),
+          files.some(
+            (f) => !rootStore.locationStore.locationList.find((l) => l.id === f.locationId),
+          ),
         );
         if (hasNewLocation) {
           await rootStore.locationStore.init();
         }
 
         await rootStore.fileStore.updateFromBackend(files);
-        rootStore.uiStore.setFirstItem((activeImgId && ids.indexOf(activeImgId)) || 0);
+        const activeIndex = activeImgId !== undefined ? ids.indexOf(activeImgId) : -1;
+        rootStore.uiStore.setFirstItem(Math.max(activeIndex, 0));
 
         if (initRender !== undefined) {
           initRender();

@@ -1,6 +1,9 @@
 module.exports = {
   preset: 'ts-jest',
   testEnvironment: 'node',
+  // Default imports of CommonJS modules (`import fse from 'fs-extra'`) work in webpack; without
+  // esModuleInterop they are `undefined` in tests.
+  transform: { '^.+\\.tsx?$': ['ts-jest', { tsconfig: { esModuleInterop: true } }] },
   setupFiles: [
     // FIXME: I did not manage to get Dexie working in an actual Electron test environment. Testing in JavaScript is
     // cursed, so indexeddb is replaced by an in-memory implementation.
