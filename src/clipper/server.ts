@@ -1,9 +1,10 @@
 import { app } from 'electron';
 import fse from 'fs-extra';
-import http, { Server } from 'http';
+import http, { IncomingMessage, Server, ServerResponse } from 'http';
 import path from 'path';
 import ExifIO from '../../common/ExifIO';
 import { SERVER_PORT } from '../../common/config';
+import { IMG_EXTENSIONS } from '../api/file';
 import { TagDTO } from '../api/tag';
 
 /**
@@ -21,6 +22,68 @@ export interface IImportItem {
   filePath: string;
   tagNames: string[];
   dateAdded: Date;
+}
+
+// Base64 adds a third, so this allows images up to ~75 MB.
+const MAX_BODY_LENGTH = 100 * 1024 * 1024;
+// Blocks DNS rebinding: a rebound web page reaches us with its own domain in Host.
+const ALLOWED_HOSTS = ['localhost', '127.0.0.1', '[::1]'].map((h) => `${h}:${SERVER_PORT}`);
+// Browsers send Origin on every POST from a web page; the extension sends its own scheme or none.
+const EXTENSION_ORIGIN = /^(chrome|moz)-extension:\/\//;
+// The published extension takes the file extension from the MIME subtype (`image/svg+xml`).
+const MIME_SUBTYPE_EXTENSIONS: Record<string, string | undefined> = {
+  'svg+xml': 'svg',
+  'x-icon': 'ico',
+  'vnd.microsoft.icon': 'ico',
+};
+
+/** Returns the filename with a supported image extension, or undefined if it has none. */
+function toImageFilename(filename: string): string | undefined {
+  const dotIndex = filename.lastIndexOf('.');
+  if (dotIndex === -1) {
+    return undefined;
+  }
+  const ext = filename.slice(dotIndex + 1).toLowerCase();
+  const imgExt = MIME_SUBTYPE_EXTENSIONS[ext] ?? ext;
+  return (IMG_EXTENSIONS as readonly string[]).includes(imgExt)
+    ? `${filename.slice(0, dotIndex)}.${imgExt}`
+    : undefined;
+}
+
+/** Resolves to undefined when the body is longer than MAX_BODY_LENGTH. */
+function readBody(req: IncomingMessage): Promise<string | undefined> {
+  return new Promise((resolve, reject) => {
+    if (Number(req.headers['content-length']) > MAX_BODY_LENGTH) {
+      return resolve(undefined);
+    }
+    let body = '';
+    req.setEncoding('utf8'); // keeps characters split across chunks intact
+    req.on('data', (chunk: string) => {
+      body += chunk;
+      if (body.length > MAX_BODY_LENGTH) {
+        resolve(undefined);
+        req.destroy(); // no honest Content-Length: stop reading
+      }
+    });
+    req.on('end', () => resolve(body));
+    req.on('error', reject);
+  });
+}
+
+function parseJsonObject(text: string): Record<string, unknown> | undefined {
+  try {
+    const value: unknown = JSON.parse(text);
+    return typeof value === 'object' && value !== null
+      ? (value as Record<string, unknown>)
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function reply(res: ServerResponse, status: number, body: unknown) {
+  res.writeHead(status, { 'Content-Type': 'application/json' });
+  res.end(JSON.stringify(body));
 }
 
 /** A class that hosts the clip server that browser extensions can connect to */
@@ -201,60 +264,81 @@ class ClipServer {
     }
   }
 
+  /** Handles one request from the browser extension. Public for tests. */
+  async handleRequest(req: IncomingMessage, res: ServerResponse): Promise<void> {
+    const { origin, host } = req.headers;
+    if (
+      (origin !== undefined && !EXTENSION_ORIGIN.test(origin)) ||
+      !ALLOWED_HOSTS.includes(host ?? '')
+    ) {
+      return reply(res, 403, { message: 'Forbidden' });
+    }
+
+    try {
+      if (req.method === 'GET' && req.url === '/tags') {
+        return reply(res, 200, await this.requestTags());
+      }
+      if (req.method !== 'POST' || (req.url !== '/import-image' && req.url !== '/set-tags')) {
+        return reply(res, 404, { message: 'Not found' });
+      }
+
+      const body = await readBody(req);
+      if (body === undefined) {
+        res.setHeader('Connection', 'close');
+        return reply(res, 413, { message: 'Request body too large' });
+      }
+      const data = parseJsonObject(body);
+      if (data === undefined || typeof data.filename !== 'string') {
+        return reply(res, 400, { message: 'Invalid request' });
+      }
+      const filename = toImageFilename(data.filename);
+      if (filename === undefined) {
+        return reply(res, 415, { message: 'Unsupported file type' });
+      }
+      const directory = this.preferences.importLocation;
+      if (directory === '') {
+        return reply(res, 503, { message: 'Download folder is not set' });
+      }
+
+      if (req.url === '/import-image') {
+        const { imgBase64, pageUrl } = data;
+        if (
+          typeof imgBase64 !== 'string' ||
+          (pageUrl !== undefined && typeof pageUrl !== 'string')
+        ) {
+          return reply(res, 400, { message: 'Invalid request' });
+        }
+        console.log('Received file', filename);
+        await this.storeAndImportImage(directory, filename, imgBase64, pageUrl);
+      } else {
+        const { tagNames } = data;
+        if (!Array.isArray(tagNames) || !tagNames.every((t) => typeof t === 'string')) {
+          return reply(res, 400, { message: 'Invalid request' });
+        }
+        const downloadPath = await ClipServer.createDownloadPath(directory, filename, true);
+        const item: IImportItem = {
+          filePath: downloadPath,
+          tagNames,
+          dateAdded: new Date(),
+        };
+        const isUpdated = await this.addTagsToFile(item);
+        if (!isUpdated) {
+          await this.replaceLastQueueItem(item);
+        }
+      }
+      reply(res, 200, { message: 'OK!' });
+    } catch (e) {
+      console.error('An error occurred while handling a clip server request', e);
+      reply(res, 500, { message: 'Internal error' });
+    }
+  }
+
   private startServer() {
     console.log('Running clip server...');
     this.server = http
-      .createServer(async (req, res) => {
-        if (req.method === 'POST') {
-          // Parse the content of the POST request
-          let body = '';
-          req.on('data', (chunk) => (body += chunk));
-          req.on('end', async () => {
-            try {
-              // Check what kind of message has been sent
-              if (req.url && req.url.endsWith('import-image')) {
-                const directory = this.preferences.importLocation;
-                const { filename, imgBase64, pageUrl } = JSON.parse(body);
-                console.log('Received file', filename);
-
-                await this.storeAndImportImage(directory, filename, imgBase64, pageUrl);
-
-                res.write(JSON.stringify({ message: 'OK!' }));
-                res.end();
-              } else if (req.url && req.url.endsWith('/set-tags')) {
-                const { tagNames, filename } = JSON.parse(body);
-
-                const directory = this.preferences.importLocation;
-                const downloadPath = await ClipServer.createDownloadPath(directory, filename, true);
-
-                const item: IImportItem = {
-                  filePath: downloadPath,
-                  tagNames,
-                  dateAdded: new Date(),
-                };
-
-                const isUpdated = await this.addTagsToFile(item);
-                if (!isUpdated) {
-                  await this.replaceLastQueueItem(item);
-                }
-                res.writeHead(200, { 'Content-Type': 'application/json' });
-                res.write(JSON.stringify({ message: 'OK!' }));
-                res.end();
-              }
-            } catch (e) {
-              console.error('An error occurred while decoding clip server request', e);
-              res.writeHead(500, { 'Content-Type': 'application/json' });
-              res.write(JSON.stringify({ message: e.toString() }));
-              res.end();
-            }
-          });
-        } else if (req.method === 'GET') {
-          if (req.url?.endsWith('/tags')) {
-            const tags = await this.requestTags();
-            res.end(JSON.stringify(tags));
-          }
-        }
-      })
+      .createServer((req, res) => this.handleRequest(req, res))
+      // e.g. the port is taken; without a listener this would crash the main process
+      .on('error', (e) => console.error('Clip server error', e))
       .listen(SERVER_PORT, 'localhost');
   }
 

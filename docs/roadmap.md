@@ -10,7 +10,7 @@ An item is done when it is merged into `master`, `yarn typecheck`, `yarn lint:ch
 
 ## Phase 2. Security and dependencies
 
-- [ ] Clip server: a secret token known to the extension and/or an Origin check; body size limit; file extension allowlist; no exception text in responses
+- [x] Clip server: Origin and Host checks; body size limit; file extension allowlist; no exception text in responses. The token moved to the MV3 item: the published extension can't send one
 - [ ] Upgrade Electron step by step from 21 to a supported version, with electron-builder and electron-updater. First list the breaking changes in APIs used by `src/main.ts` and the workers
 - [ ] Update `ag-psd` and other runtime dependencies with advisories; re-run `yarn audit`
 - [ ] Turn off `nodeIntegrationInSubFrames` and tighten the CSP (no big refactor needed)
@@ -25,7 +25,7 @@ An item is done when it is merged into `master`, `yarn typecheck`, `yarn lint:ch
 
 ## Phase 4. Ecosystem and releases
 
-- [ ] Browser extension to Manifest V3
+- [ ] Browser extension to Manifest V3, with a secret token for the clip server (it still trusts requests without an Origin)
 - [ ] WASM: move from the 2022 toolchains (`nightly-2022-02-24`, Rust 1.59) to current ones, replacing the removed nightly gates `stdsimd` and `atomic_mut_ptr`; build WASM in CI
 - [ ] Fork release pipeline: rewrite `release.yml` (now Node 16, `actions/*` v1, an unmaintained action), code signing, first fork release (auto-update already points to it)
 - [ ] Move from legacy MobX decorators to standard ones, and to TypeScript 5
