@@ -21,4 +21,4 @@ paths:
 - **No new `sendSync`:** it blocks the renderer.
 - **`MainMessenger.onceInitialized(wc)`** waits for `INITIALIZED` from that window only: both the main window and Quick View send it.
 - **Tests:** `tests/ipc.test.ts` replaces `electron` with a real `EventEmitter` via `jest.mock`.
-- **The clip server** (`src/clipper/server.ts`) has no auth and no Origin check: any website can POST to it. Don't widen that (see "Security" in `docs/project-status.md`).
+- **The clip server** (`src/clipper/server.ts`) accepts only extension Origins (or none), a localhost Host and image extensions; there's no token yet. New endpoints go through `handleRequest` and its checks; tests: `tests/clip-server.test.ts`.

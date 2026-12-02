@@ -45,7 +45,7 @@ Size: ~25k lines of TS/TSX (10.2k `.ts`, 14.6k `.tsx`), ~1.5k lines of Rust.
 
 | Check | Result |
 |---|---|
-| `yarn test` | 8 files, 47 tests, all pass (2026-12-02) |
+| `yarn test` | 9 files, 63 tests, all pass (2026-12-02) |
 | `yarn typecheck` | 0 errors (with `--skipLibCheck`; without it, 27 errors in lib declarations from `dom` + `webworker`) |
 | `yarn lint:check` | 0 errors, 27 warnings (15 `no-unnecessary-condition`, 11 `no-non-null-assertion`, 1 `exhaustive-deps`) |
 | `yarn production` | builds; one expected warning: `fsevents` missing (optional, macOS only) |
@@ -62,10 +62,8 @@ Found by reading code, not reproduced.
 ## Security
 
 - All windows have `nodeIntegration: true` and `contextIsolation: false`; the main window also has `nodeIntegrationInSubFrames: true` ([main.ts:93-98](../src/main.ts#L93-L98), [:380-384](../src/main.ts#L380-L384)). Any XSS runs code on the machine. The CSP limits only `script-src` and `worker-src`.
-- The clip server ([server.ts:204-258](../src/clipper/server.ts#L204-L258)) is plain HTTP on `localhost:5454`, off by default, turned on in settings.
-  - No auth, no Origin check. Any website can send a `text/plain` POST (no CORS preflight) and write a file with any extension into the import folder.
-  - No limit on body size.
-  - No path traversal: filenames are sanitized.
+- The clip server ([server.ts](../src/clipper/server.ts)) is plain HTTP on `localhost:5454`, off by default, turned on in settings. It rejects web-page Origins and foreign Hosts (DNS rebinding), saves only image extensions, limits bodies to 100 MB and sanitizes filenames.
+  - No token yet: any local program can still use it. Planned with the fork's own MV3 extension (roadmap phase 4).
 - Dependencies with advisories: Electron 21 (end of life), `electron-updater` 5 (high), `ag-psd` (high; it parses untrusted PSD files).
 
 ## Infrastructure
@@ -91,8 +89,8 @@ Found by reading code, not reproduced.
 
 ## Tests
 
-Covered: `Backend` tag operations, `countFiles`, string and date search operators (both `where` and lambda); `TagStore` tag tree operations; `FileStore` save batching and save errors; backup restore and its rollback; main → renderer request ids and `onceInitialized`; `encodeFilePath`, `getDirectoryTree`; binary search in the virtualized renderer; a smoke test for the Jest module mapping (`tests/module-aliases.test.ts`).
+Covered: `Backend` tag operations, `countFiles`, string and date search operators (both `where` and lambda); `TagStore` tag tree operations; `FileStore` save batching and save errors; backup restore and its rollback; main → renderer request ids and `onceInitialized`; clip server request checks; `encodeFilePath`, `getDirectoryTree`; binary search in the virtualized renderer; a smoke test for the Jest module mapping (`tests/module-aliases.test.ts`).
 
-Not covered: tag and number search operators, OR searches, the rest of `FileStore`, `LocationStore` (including startup sync), the rest of IPC, the clip server, auto-backup scheduling, UI.
+Not covered: tag and number search operators, OR searches, the rest of `FileStore`, `LocationStore` (including startup sync), the rest of IPC, auto-backup scheduling, UI.
 
 `LocationStore` and `RootStore` can't be loaded in Jest yet (see "Gotchas" in `CLAUDE.md`). Fix: ESM Jest or an `import.meta` transform.
