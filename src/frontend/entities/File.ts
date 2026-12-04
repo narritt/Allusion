@@ -1,3 +1,4 @@
+import fse from 'fs-extra';
 import {
   action,
   IReactionDisposer,
@@ -39,7 +40,7 @@ export class ClientFile {
   private saveHandler: IReactionDisposer;
   private autoSave: boolean = true;
 
-  readonly ino: string;
+  ino: string;
   readonly id: ID;
   readonly locationId: ID;
   readonly relativePath: string;
@@ -188,6 +189,27 @@ export async function getMetaData(stats: FileStats, imageLoader: ImageLoader): P
     height: dimensions.height,
     dateCreated: stats.dateCreated,
   };
+}
+
+/**
+ * Finds the entry of the file that was moved to `newPath`
+ * @param sameIno The entries with the same ino as the file at `newPath`
+ */
+export async function findMovedFile(
+  sameIno: FileDTO[],
+  newPath: string,
+): Promise<FileDTO | undefined> {
+  for (const file of sameIno) {
+    // Files on different drives can have the same ino: it only moved if the old path is gone.
+    // Except when just the letter case changed, then both paths are the same file
+    if (
+      file.absolutePath.toLowerCase() === newPath.toLowerCase() ||
+      !(await fse.pathExists(file.absolutePath))
+    ) {
+      return file;
+    }
+  }
+  return undefined;
 }
 
 /** Merges an existing IFile file with a newly detected IFile: only the paths of the oldFile will be updated  */

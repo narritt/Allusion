@@ -13,7 +13,7 @@ An item is done when it is merged into `master`, `yarn typecheck`, `yarn lint:ch
 - [x] Show existing thumbnails without waiting for the original; check once per session whether a file exists; drop results of old queries; start the folder scan after the first images
 - [ ] Thumbnail queue: visible images first, drop requests from the previous folder
 - [ ] Create missing thumbnails in the background
-- [ ] Exact file ids (`ino`) for recognizing moved files, with a migration. Do it before or together with the next item
+- [x] Exact file ids (`ino`) for recognizing moved files
 - [ ] One recursive watcher per location instead of one per image (Windows, macOS). Needs tests for moved files: a missed move loses tags
 - [ ] Reuse `ClientFile` objects between queries
 

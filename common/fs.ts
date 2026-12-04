@@ -38,6 +38,21 @@ export function encodeFilePath(filePath: string): string {
   return `file://${basepath}${encodeURIComponent(filename)}${params}`;
 }
 
+/**
+ * Returns the id that a file keeps when it's moved or renamed.
+ * `stats.ino` is a number, so Windows ids above 2^53 are rounded and different files get the same one.
+ */
+export function getExactIno(filePath: string, stats: { ino: number | bigint }): string {
+  if (!Number.isSafeInteger(stats.ino)) {
+    try {
+      return fse.statSync(filePath, { bigint: true }).ino.toString();
+    } catch (e) {
+      console.warn('Could not get exact ino for', filePath, e);
+    }
+  }
+  return stats.ino.toString();
+}
+
 export interface IDirectoryTreeItem {
   name: string;
   fullPath: string;

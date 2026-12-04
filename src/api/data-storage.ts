@@ -34,6 +34,7 @@ export interface DataStorage {
   createSearch(search: FileSearchDTO): Promise<void>;
   saveTag(tag: TagDTO): Promise<void>;
   saveFiles(files: FileDTO[]): Promise<void>;
+  updateInos(inos: Map<ID, string>): Promise<void>;
   saveLocation(location: LocationDTO): Promise<void>;
   saveSearch(search: FileSearchDTO): Promise<void>;
   removeTags(tags: ID[]): Promise<void>;

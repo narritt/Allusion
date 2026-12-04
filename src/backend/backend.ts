@@ -160,6 +160,18 @@ export default class Backend implements DataStorage {
     this.#notifyChange();
   }
 
+  /** Changes nothing but the `ino`, so it can't undo changes that were made in the meantime */
+  async updateInos(inos: Map<ID, string>): Promise<void> {
+    console.info('IndexedDB: Updating inos...', inos);
+    await this.#files
+      .where('id')
+      .anyOf(Array.from(inos.keys()))
+      .modify((file) => {
+        file.ino = inos.get(file.id) ?? file.ino;
+      });
+    this.#notifyChange();
+  }
+
   async saveLocation(location: LocationDTO): Promise<void> {
     console.info('IndexedDB: Saving location...', location);
     await this.#locations.put(location);

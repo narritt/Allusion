@@ -4,6 +4,7 @@ import { Stats } from 'fs';
 import { BigIntStats } from 'original-fs';
 import SysPath from 'path';
 import { RECURSIVE_DIR_WATCH_DEPTH } from 'common/config';
+import { getExactIno } from 'common/fs';
 import { IMG_EXTENSIONS_TYPE } from 'src/api/file';
 import { FileStats } from '../stores/LocationStore';
 
@@ -107,7 +108,7 @@ export class FolderWatcherWorker {
               dateCreated: stats.birthtime,
               dateModified: stats.mtime,
               size: Number(stats.size),
-              ino: stats.ino.toString(),
+              ino: getExactIno(path, stats),
             };
 
             if (this.isReady) {

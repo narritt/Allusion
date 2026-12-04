@@ -56,7 +56,7 @@ Yarn 1. If `yarn` isn't installed: `npx yarn@1.22.22 <command>`.
 
 **Locations (watched folders).** Each `ClientLocation` runs its own `folderWatcher.worker.ts` (chokidar via comlink).
 - On startup `LocationStore.watchLocations()` rescans every location and compares it with the database. It starts after the first images have loaded (10 s at most) and exiftool runs.
-- "A file disappeared + a file appeared" counts as a move, so tags are kept. Files are matched by `ino`, else by width, height and creation date.
+- "A file disappeared + a file appeared" counts as a move, so tags are kept. Files are matched by `ino`, else by width, height and creation date. Get an `ino` with `getExactIno()` (`common/fs.ts`): as a JS number it's rounded on Windows. The startup scan updates changed ones.
 - After that the worker sends only add and remove events.
 
 **Images.** `ImageLoader` picks a handler by extension (`FormatHandlers`): web formats and PSD in workers with OffscreenCanvas, TIFF via UTIF, EXR via WASM, KRA via its embedded thumbnail. Thumbnails: `<temp>/Allusion/thumbnails`. `common/ExifIO.ts` keeps one exiftool process running (`resources/exiftool`, shipped as extraResources) to read and write tags (`HierarchicalSubject`, `Subject`/`Keywords`).

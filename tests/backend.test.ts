@@ -152,6 +152,19 @@ describe('Backend', () => {
     });
   });
 
+  test('updateInos changes nothing but the ino', async (backend) => {
+    const files = createMockFiles(3);
+    await backend.createFilesFromPath(mockLocationPath, [...files]);
+    await backend.saveFiles([{ ...files[1], tags: ['tag'] }]);
+
+    await backend.updateInos(new Map([['1', 'new']]));
+
+    expect(await backend.fetchFilesByKey('ino', 'new')).toEqual([
+      { ...files[1], tags: ['tag'], ino: 'new' },
+    ]);
+    expect((await backend.fetchFilesByID(['0', '2'])).map((f) => f.ino)).toEqual(['0', '2']);
+  });
+
   describe('searchFiles', () => {
     const day = new Date(2024, 2, 10);
     function createSearchFiles(): FileDTO[] {

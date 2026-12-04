@@ -11,7 +11,7 @@ import { ID, generateId } from '../../api/id';
 import { LocationDTO } from '../../api/location';
 import { RendererMessenger } from '../../ipc/renderer';
 import { AppToaster } from '../components/Toaster';
-import { getMetaData, mergeMovedFile } from '../entities/File';
+import { findMovedFile, getMetaData, mergeMovedFile } from '../entities/File';
 import { ClientLocation, ClientSubLocation } from '../entities/Location';
 import { ClientStringSearchCriteria } from '../entities/SearchCriteria';
 import ImageLoader from '../image/ImageLoader';
@@ -229,11 +229,7 @@ class LocationStore {
         for (let i = 0; i < createdMatches.length; i++) {
           const match = createdMatches[i];
           if (match) {
-            renamedFilesToUpdate.push({
-              ...missingFiles[i],
-              absolutePath: match.absolutePath,
-              relativePath: match.relativePath,
-            });
+            renamedFilesToUpdate.push(mergeMovedFile(missingFiles[i], match));
           }
         }
         // There might be duplicates, so convert to set
@@ -277,9 +273,15 @@ class LocationStore {
       // --> update metadata (resolution, size) and recreate thumbnail
       // This can be accomplished by comparing the dateLastIndexed of the file in DB to dateModified of the file on disk
       const updatedFiles: FileDTO[] = [];
+      // The ino changes when a library is copied to another drive, and older versions saved rounded ones
+      const changedInos = new Map<ID, string>();
       const thumbnailDirectory = runInAction(() => this.rootStore.uiStore.thumbnailDirectory);
       for (const dbFile of dbFiles) {
         const diskFile = diskFileMap.get(dbFile.absolutePath);
+        if (diskFile && diskFile.ino !== dbFile.ino) {
+          dbFile.ino = diskFile.ino;
+          changedInos.set(dbFile.id, diskFile.ino);
+        }
         if (
           diskFile &&
           dbFile.dateLastIndexed.getTime() < diskFile.dateModified.getTime() &&
@@ -302,6 +304,15 @@ class LocationStore {
       if (updatedFiles.length > 0) {
         console.debug('Re-indexed files changed on disk', updatedFiles);
         await this.backend.saveFiles(updatedFiles);
+      }
+      if (changedInos.size > 0) {
+        runInAction(() => {
+          // Otherwise the next change to a file would save its old ino again
+          for (const file of this.rootStore.fileStore.fileList) {
+            file.ino = changedInos.get(file.id) ?? file.ino;
+          }
+        });
+        await this.backend.updateInos(changedInos);
       }
 
       console.groupEnd();
@@ -469,15 +480,14 @@ class LocationStore {
     const file = await pathToIFile(fileStats, location, this.rootStore.imageLoader);
 
     // Check if file is being moved/renamed (which is detected as a "add" event followed by "remove" event)
-    const match = runInAction(() => fileStore.fileList.find((f) => f.ino === fileStats.ino));
-    const dbMatch = match
-      ? undefined
-      : (await this.backend.fetchFilesByKey('ino', fileStats.ino))[0];
+    const sameIno = await this.backend.fetchFilesByKey('ino', file.ino);
+    if (sameIno.some((f) => f.absolutePath === file.absolutePath)) {
+      return;
+    }
+    const dbMatch = await findMovedFile(sameIno, file.absolutePath);
+    const match = dbMatch && fileStore.get(dbMatch.id);
 
     if (match) {
-      if (fileStats.absolutePath === match.absolutePath) {
-        return;
-      }
       fileStore.replaceMovedFile(match, file);
     } else if (dbMatch) {
       const newIFile = mergeMovedFile(dbMatch, file);
