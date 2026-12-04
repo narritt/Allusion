@@ -92,11 +92,14 @@ class LocationStore {
 
   // E.g. in preview window, it's not needed to watch the locations
   // Returns whether files have been added, changed or removed
-  @action async watchLocations(): Promise<boolean> {
+  @action async watchLocations(startAfter: Promise<unknown>): Promise<boolean> {
     const progressToastKey = 'progress';
     let foundNewFiles = false;
-    const len = this.locationList.length;
-    const getLocation = action((index: number) => this.locationList[index]);
+    // Listed before waiting: initLocation imports the locations that are added in the meantime
+    const locations = this.locationList.slice();
+    const len = locations.length;
+
+    await startAfter;
 
     // Get all files in the DB, set up data structures for quick lookups
     // Doing it for all locations, so files moved to another Location on disk, it's properly re-assigned in Allusion too
@@ -117,7 +120,10 @@ class LocationStore {
     // For every location, find created/moved/deleted files, and update the database accordingly.
     // TODO: Do this in a web worker, not in the renderer thread!
     for (let i = 0; i < len; i++) {
-      const location = getLocation(i);
+      const location = locations[i];
+      if (!runInAction(() => this.locationList.includes(location))) {
+        continue; // deleted in the meantime
+      }
 
       AppToaster.show(
         {
@@ -490,6 +496,7 @@ class LocationStore {
     // Could also mean that a file was renamed or moved, in which case addFile was called already:
     // its path will have changed, so we won't find it here, which is fine, it'll be detected as missing later.
     const fileStore = this.rootStore.fileStore;
+    fileStore.existingPaths.delete(path);
     const clientFile = fileStore.fileList.find((f) => f.absolutePath === path);
 
     if (clientFile) {
@@ -509,10 +516,13 @@ class LocationStore {
   @action async removeSublocationFiles(subLoc: ClientSubLocation): Promise<void> {
     const crit = new ClientStringSearchCriteria(
       'absolutePath',
-      subLoc.path,
+      subLoc.path + SysPath.sep, // without it, excluding `/a/b` also removes `/a/b2/x.jpg`
       'startsWith',
     ).toCondition();
     const files = await this.backend.searchFiles(crit, 'id', OrderDirection.Asc);
+    if (files.length === 0) {
+      return;
+    }
     await this.backend.removeFiles(files.map((f) => f.id));
     this.rootStore.fileStore.refetch();
   }

@@ -65,7 +65,8 @@ const defaultWriteArgs = [
 class ExifIO {
   @observable hierarchicalSeparator: string;
 
-  private isOpening = false;
+  /** Set once exiftool is being started. Stays undefined where it never is (Quick View) */
+  private opening?: Promise<unknown>;
 
   // For accented characters and foreign alphabets, an extra arg is needed on Windows
   // https://www.npmjs.com/package/node-exiftool#reading-utf8-encoded-filename-on-windows
@@ -82,21 +83,9 @@ class ExifIO {
   }
 
   async initialize(): Promise<ExifIO> {
-    if (ep._open) {
-      return this;
-    }
-    if (!this.isOpening) {
-      this.isOpening = true;
-      const pid = await ep.open();
-      console.log('Started exiftool process %s', pid);
-    } else {
-      await new Promise<void>((resolve) =>
-        setInterval(() => {
-          if (ep._open) {
-            resolve();
-          }
-        }, 50),
-      );
+    if (!ep._open) {
+      this.opening ??= ep.open().then((pid) => console.log('Started exiftool process %s', pid));
+      await this.opening;
     }
     return this;
   }
@@ -105,6 +94,7 @@ class ExifIO {
     if (ep._open) {
       console.log('Closing Exiftool...');
       await ep.close();
+      this.opening = undefined;
       console.log('Closed Exiftool');
     }
   }
@@ -142,6 +132,7 @@ class ExifIO {
     return [...splitHierarchy, ...filteredTags.map((t) => [t])];
   }
   async readTags(filepath: string): Promise<string[][]> {
+    await this.opening;
     const metadata = await ep.readMetadata(filepath, [
       'HierarchicalSubject',
       'Subject',
@@ -159,6 +150,7 @@ class ExifIO {
   }
 
   async readExifTags(filepath: string, tags: string[]): Promise<(string | undefined)[]> {
+    await this.opening;
     const metadata = await ep.readMetadata(filepath, [...tags, ...this.extraArgs]);
     if (metadata.error || !metadata.data?.[0]) {
       throw new Error(metadata.error || 'No metadata entry');
@@ -202,15 +194,18 @@ class ExifIO {
     }
 
     const subject = tagNameHierarchy.map((entry) => entry[entry.length - 1]);
+    const hierarchicalSubject = tagNameHierarchy.map((hierarchy) =>
+      hierarchy.join(this.hierarchicalSeparator),
+    );
 
     console.debug('Writing', tagNameHierarchy.join(', '), 'to', filepath);
+
+    await this.opening;
 
     const res = await ep.writeMetadata(
       filepath,
       {
-        HierarchicalSubject: tagNameHierarchy.map((hierarchy) =>
-          hierarchy.join(this.hierarchicalSeparator),
-        ),
+        HierarchicalSubject: hierarchicalSubject,
         Subject: subject,
         Keywords: subject,
         // History: {},
@@ -233,6 +228,8 @@ class ExifIO {
     },
   ): Promise<void> {
     console.debug('Writing', data, 'to', filepath);
+
+    await this.opening;
 
     const args = [...defaultWriteArgs, ...this.extraArgs];
 
@@ -312,6 +309,7 @@ class ExifIO {
   async getDimensions(filepath: string): Promise<{ width: number; height: number }> {
     let metadata: Awaited<ReturnType<typeof ep.readMetadata>> | undefined = undefined;
     try {
+      await this.opening;
       metadata = await ep.readMetadata(filepath, [
         's3',
         'ImageWidth',

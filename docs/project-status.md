@@ -1,6 +1,6 @@
 # Project status
 
-> Snapshot of **2026-12-02**, after roadmap phase 1. Apart from phases 0 and 1, the code is upstream's last commit `631cfb5` (2023-05-30).
+> Snapshot of **2026-12-05**, after roadmap phase 1 and the first part of "Speed". Apart from phases 0 and 1, the code is upstream's last commit `631cfb5` (2023-05-30).
 > When you fix a problem, delete it here and tick its item in [roadmap.md](roadmap.md). Conventions: [documentation.md](documentation.md).
 
 ## Summary
@@ -45,7 +45,7 @@ Size: ~25k lines of TS/TSX (10.2k `.ts`, 14.6k `.tsx`), ~1.5k lines of Rust.
 
 | Check | Result |
 |---|---|
-| `yarn test` | 9 files, 63 tests, all pass (2026-12-02) |
+| `yarn test` | 10 files, 69 tests, all pass (2026-12-05) |
 | `yarn typecheck` | 0 errors (with `--skipLibCheck`; without it, 27 errors in lib declarations from `dom` + `webworker`) |
 | `yarn lint:check` | 0 errors, 27 warnings (15 `no-unnecessary-condition`, 11 `no-non-null-assertion`, 1 `exhaustive-deps`) |
 | `yarn production` | builds; one expected warning: `fsevents` missing (optional, macOS only) |
@@ -53,8 +53,11 @@ Size: ~25k lines of TS/TSX (10.2k `.ts`, 14.6k `.tsx`), ~1.5k lines of Rust.
 
 ## Known bugs
 
-Found by reading code, not reproduced.
+Found by reading code, not reproduced, unless noted.
 
+- **A new image can take over another image's entry and tags.** Moves are recognized by `ino`, but [folderWatcher.worker.ts:110](../src/frontend/workers/folderWatcher.worker.ts#L110) gets it as a JS number, and Windows file ids above 2^53 are rounded. In a real library of 33,535 files, 40 different files share an `ino` with another one. [LocationStore.addFile](../src/frontend/stores/LocationStore.ts#L472) then treats the new file as the old one, moved.
+- [RootStore.ts:109](../src/frontend/stores/RootStore.ts#L109): tag counts are computed once, from the files shown when the first load ends. They are wrong until restart if a search was restored or the user opened a folder before that.
+- [FileStore.ts:331](../src/frontend/stores/FileStore.ts#L331): `fetchAllFiles` and `fetchUntaggedFiles` clear the search first, which starts another `fetchAllFiles`. Its result is dropped, but the whole table is read twice.
 - [Tag.ts:50-57](../src/frontend/entities/Tag.ts#L50-L57): tags save through a `reaction` with a 500 ms delay, and `TagStore.save` doesn't await or catch `backend.saveTag`. Tag edits in the last 500 ms before closing are lost; a failed save is an unhandled rejection. Files don't have this problem any more (`FileStore.flushSaves`).
 - [backup-scheduler.ts:151-152](../src/backend/backup-scheduler.ts#L151-L152): after a failed restore is rolled back, the main window reopens the database, but Quick View's connection stays closed until restart.
 - Symlinked subfolders: `getDirectoryTree` ([fs.ts](../common/fs.ts)) skips them, so they can't be excluded as sub-locations, but the folder watcher (chokidar, follows symlinks by default) still imports their files.
@@ -83,13 +86,14 @@ Found by reading code, not reproduced.
 
 - **The whole library is in memory.** On startup and on every query, all files become MobX objects, and files with hidden tags are filtered in JS. This limits scale; see [src/backend/README.md](../src/backend/README.md).
 - **Logic in the renderer.** Renderer code uses the filesystem, exiftool and the database directly, so turning on `contextIsolation` needs a big refactor.
-- **Startup location sync** rescans every folder on the renderer's main thread (a TODO in `LocationStore.watchLocations`).
+- **Startup location sync** rescans every folder on the renderer's main thread (a TODO in `LocationStore.watchLocations`). chokidar opens one watcher per image: in a library of 33.5k files that is 34.8k handles, and the scan takes 5.5 s. Reading the folders without it takes 0.5 s.
+- **Showing the whole library** creates every `ClientFile` again: 1.4 s of blocked UI for 33.5k files, 0.24 s when they are reused.
 - **`UiStore`**: 923 lines, 86 actions (dialogs, selection, search, hotkeys, panel sizes, settings). Stores depend on each other in a cycle through `rootStore`.
 - **Other debt:** legacy MobX decorators block TS 5; 7 synchronous `sendSync` calls; 96 TODO and 8 FIXME comments; `widgets/MultiSplit/MultiSplitPane.tsx` imports from `src/`.
 
 ## Tests
 
-Covered: `Backend` tag operations, `countFiles`, string and date search operators (both `where` and lambda); `TagStore` tag tree operations; `FileStore` save batching and save errors; backup restore and its rollback; main → renderer request ids and `onceInitialized`; clip server request checks; `encodeFilePath`, `getDirectoryTree`; binary search in the virtualized renderer; a smoke test for the Jest module mapping (`tests/module-aliases.test.ts`).
+Covered: `Backend` tag operations, `countFiles`, string and date search operators (both `where` and lambda); `TagStore` tag tree operations; `FileStore` save batching and save errors, dropping of old queries, existence checks; thumbnail updates; backup restore and its rollback; main → renderer request ids and `onceInitialized`; clip server request checks; `encodeFilePath`, `getDirectoryTree`; binary search in the virtualized renderer; a smoke test for the Jest module mapping (`tests/module-aliases.test.ts`).
 
 Not covered: tag and number search operators, OR searches, the rest of `FileStore`, `LocationStore` (including startup sync), the rest of IPC, auto-backup scheduling, UI.
 

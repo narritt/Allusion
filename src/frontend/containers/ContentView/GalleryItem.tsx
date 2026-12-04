@@ -90,7 +90,9 @@ export const MasonryCell = observer(
 // e.g. %2F should be %252F on filesystems. Something to do with decodeURI, but seems like only on the filename - not the whole path
 export const Thumbnail = observer(({ file, mounted, forceNoThumbnail }: ItemProps) => {
   const { uiStore, imageLoader } = useStore();
-  const { thumbnailPath, isBroken } = file;
+  const { thumbnailPath } = file;
+  // Not checked yet (undefined) counts as not broken, so the image doesn't reload after the check
+  const isBroken = file.isBroken === true;
 
   // This will check whether a thumbnail exists, generate it if needed
   const imageSource = usePromise(
@@ -101,7 +103,7 @@ export const Thumbnail = observer(({ file, mounted, forceNoThumbnail }: ItemProp
     uiStore.isList || !forceNoThumbnail,
     async (file, isBroken, mounted, thumbnailPath, useThumbnail) => {
       // If it is broken, only show thumbnail if it exists.
-      if (!mounted || isBroken === true) {
+      if (!mounted || isBroken) {
         if (await fse.pathExists(thumbnailPath)) {
           return thumbnailPath;
         } else {

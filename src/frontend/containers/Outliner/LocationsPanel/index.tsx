@@ -20,6 +20,7 @@ import { ClientLocation, ClientSubLocation } from '../../../entities/Location';
 import { ClientStringSearchCriteria } from '../../../entities/SearchCriteria';
 import { useAutorun } from '../../../hooks/mobx';
 import LocationStore from '../../../stores/LocationStore';
+import UiStore from '../../../stores/UiStore';
 import { IExpansionState } from '../../types';
 import { createDragReorderHelper } from '../TreeItemDnD';
 import TreeItemRevealer from '../TreeItemRevealer';
@@ -99,6 +100,20 @@ const pathAsSearchPath = (path: string) => `${path}${SysPath.sep}`;
 
 const pathCriteria = (path: string) =>
   new ClientStringSearchCriteria('absolutePath', pathAsSearchPath(path), 'startsWith');
+
+// Reads the criteria here and not while rendering: every folder would re-render when the search changes
+const toggleSearch = action((path: string, uiStore: UiStore, addToSearch: boolean) => {
+  const existingSearchCrit = uiStore.searchCriteriaList.find(
+    (c: any) => c.value === pathAsSearchPath(path),
+  );
+  if (existingSearchCrit) {
+    uiStore.removeSearchCriteria(existingSearchCrit);
+  } else if (addToSearch) {
+    uiStore.addSearchCriteria(pathCriteria(path));
+  } else {
+    uiStore.replaceSearchCriteria(pathCriteria(path));
+  }
+});
 
 const customKeys = (
   search: (path: string) => void,
@@ -235,20 +250,9 @@ const SubLocation = observer((props: { nodeData: ClientSubLocation; treeData: IT
     [nodeData, show, treeData.exclude],
   );
 
-  const existingSearchCrit = uiStore.searchCriteriaList.find(
-    (c: any) => c.value === pathAsSearchPath(nodeData.path),
-  );
-  // const isSearched = Boolean(existingSearchCrit);
-
   const handleClick = useCallback(
-    (event: React.MouseEvent<HTMLElement, MouseEvent>) => {
-      existingSearchCrit // toggle search
-        ? uiStore.removeSearchCriteria(existingSearchCrit)
-        : event.ctrlKey // otherwise add/replace depending on ctrl
-        ? uiStore.addSearchCriteria(pathCriteria(nodeData.path))
-        : uiStore.replaceSearchCriteria(pathCriteria(nodeData.path));
-    },
-    [existingSearchCrit, nodeData.path, uiStore],
+    (event: React.MouseEvent) => toggleSearch(nodeData.path, uiStore, event.ctrlKey),
+    [nodeData.path, uiStore],
   );
 
   const { handleDragEnter, handleDragLeave, handleDrop } = useFileDropHandling(
@@ -306,20 +310,9 @@ const Location = observer(
       [show, nodeData, onDelete, treeData.exclude],
     );
 
-    // TODO: idem
-    const existingSearchCrit = uiStore.searchCriteriaList.find(
-      (c: any) => c.value === pathAsSearchPath(nodeData.path),
-    );
-
     const handleClick = useCallback(
-      (event: React.MouseEvent<HTMLElement, MouseEvent>) => {
-        existingSearchCrit // toggle search
-          ? uiStore.removeSearchCriteria(existingSearchCrit)
-          : event.ctrlKey
-          ? uiStore.addSearchCriteria(pathCriteria(nodeData.path))
-          : uiStore.replaceSearchCriteria(pathCriteria(nodeData.path));
-      },
-      [existingSearchCrit, nodeData.path, uiStore],
+      (event: React.MouseEvent) => toggleSearch(nodeData.path, uiStore, event.ctrlKey),
+      [nodeData.path, uiStore],
     );
 
     const fileDnD = useFileDropHandling(

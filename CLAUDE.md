@@ -55,7 +55,7 @@ Yarn 1. If `yarn` isn't installed: `npx yarn@1.22.22 <command>`.
 **Search.** `UiStore.searchCriteriaList` → `ConditionDTO[]` → `backend.searchFiles`. The first condition uses an index (Dexie `where`); the rest run as JS lambdas. OR mode uses a `where…or` chain if every condition is indexable. So each operator exists **twice** (`filter*Where`, `filter*Lambda`), and both must return the same results.
 
 **Locations (watched folders).** Each `ClientLocation` runs its own `folderWatcher.worker.ts` (chokidar via comlink).
-- On startup `LocationStore.watchLocations()` rescans every location and compares it with the database.
+- On startup `LocationStore.watchLocations()` rescans every location and compares it with the database. It starts after the first images have loaded (10 s at most) and exiftool runs.
 - "A file disappeared + a file appeared" counts as a move, so tags are kept. Files are matched by `ino`, else by width, height and creation date.
 - After that the worker sends only add and remove events.
 
@@ -77,6 +77,7 @@ Yarn 1. If `yarn` isn't installed: `npx yarn@1.22.22 <command>`.
 - MobX is configured with `observableRequiresReaction` (`RootStore.ts`): reading an observable outside a reaction or action warns. In async code and event handlers, read inside `runInAction(() => …)`.
 - `retainArray` (`common/core.ts`) filters **in place**; on a `slice()` copy it does nothing.
 - `thumbnailPath` may end with `?v=1`. Strip it before touching the filesystem.
+- For small images and GIFs, `thumbnailPath` is the **original image**. Never write, move or delete it: use `getThumbnailPath()`.
 - Auto-update source: `build.publish` in `package.json`. `dev-app-update.yml` must match it (used only unpackaged).
 - A production build (`yarn production`, `yarn build`) only works packaged: it looks for `resources` two levels up. Run locally from `yarn dev`.
 - `yarn start` keeps data in `%APPDATA%\Electron`, not `%APPDATA%\Allusion`, so the dev run has its own empty library.

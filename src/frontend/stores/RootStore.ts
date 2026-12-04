@@ -8,6 +8,8 @@ import TagStore from './TagStore';
 import UiStore from './UiStore';
 import LocationStore from './LocationStore';
 import ExifIO from 'common/ExifIO';
+import { timeout } from 'common/timeout';
+import { AppToaster } from '../components/Toaster';
 import ImageLoader from '../image/ImageLoader';
 
 import { RendererMessenger } from 'src/ipc/renderer';
@@ -68,6 +70,9 @@ class RootStore {
       }
     });
 
+    // Not awaited: it takes a second or two, and the first screen doesn't need it
+    const exifToolStarted = rootStore.exifTool.initialize();
+
     await Promise.all([
       // The location store must be initiated because the file entity constructor
       // uses the location reference to set values.
@@ -75,7 +80,6 @@ class RootStore {
       // The tag store needs to be awaited because file entities have references
       // to tag entities.
       rootStore.tagStore.init(),
-      rootStore.exifTool.initialize(),
       rootStore.imageLoader.init(),
       rootStore.searchStore.init(),
     ]);
@@ -100,7 +104,7 @@ class RootStore {
           };
 
     // Load the files already in the database so user instantly sees their images
-    fileStoreInit().then(() => {
+    const filesLoaded = fileStoreInit().then(() => {
       rootStore.tagStore.initializeFileCounts(rootStore.fileStore.fileList);
 
       // If slide mode was recovered from previous session, it's disabled by setContentQuery :/
@@ -110,12 +114,30 @@ class RootStore {
       }
     });
 
-    // Then, look for any new or removed images, and refetch if necessary
-    rootStore.locationStore.watchLocations().then((foundNewFiles) => {
-      if (foundNewFiles) {
-        rootStore.fileStore.refetch();
-      }
-    });
+    // Then, look for any new or removed images, and refetch if necessary.
+    // The scan keeps the disk busy, so the images on screen get a head start. It also needs exiftool:
+    // without it, new images would be saved without their resolution.
+    const startScanAfter = Promise.all([
+      exifToolStarted,
+      Promise.race([filesLoaded, timeout(10_000)]),
+    ]);
+    rootStore.locationStore
+      .watchLocations(startScanAfter)
+      .then((foundNewFiles) => {
+        if (foundNewFiles) {
+          rootStore.fileStore.refetch();
+        }
+      })
+      .catch((e) => {
+        console.error('Could not look for new images', e);
+        AppToaster.show(
+          {
+            message: 'Could not look for new images. Check the dev console for details',
+            timeout: 0,
+          },
+          'watch-locations-error',
+        );
+      });
 
     return rootStore;
   }

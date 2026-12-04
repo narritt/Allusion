@@ -8,6 +8,15 @@ An item is done when it is merged into `master`, `yarn typecheck`, `yarn lint:ch
 
 ## Phase 1. Data correctness: done ([#4](https://github.com/narritt/Allusion/pull/4), [#5](https://github.com/narritt/Allusion/pull/5))
 
+## Speed: large libraries and slow disks
+
+- [x] Show existing thumbnails without waiting for the original; check once per session whether a file exists; drop results of old queries; start the folder scan after the first images
+- [ ] Thumbnail queue: visible images first, drop requests from the previous folder
+- [ ] Create missing thumbnails in the background
+- [ ] Exact file ids (`ino`) for recognizing moved files, with a migration. Do it before or together with the next item
+- [ ] One recursive watcher per location instead of one per image (Windows, macOS). Needs tests for moved files: a missed move loses tags
+- [ ] Reuse `ClientFile` objects between queries
+
 ## Phase 2. Security and dependencies
 
 - [x] Clip server: Origin and Host checks; body size limit; file extension allowlist; no exception text in responses. The token moved to the MV3 item: the published extension can't send one

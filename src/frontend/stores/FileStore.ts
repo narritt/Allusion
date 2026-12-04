@@ -40,6 +40,11 @@ class FileStore {
   /** A map of file ID to its index in the file list, for quick lookups by ID */
   private readonly index = new Map<ID, number>();
 
+  /** Goes up with every fetch. Results of older fetches are dropped: a slow one can't replace a newer one */
+  private lastFetch = 0;
+  /** Paths of files that were found on disk this session, so they aren't checked on every fetch */
+  readonly existingPaths = new Set<string>();
+
   private filesToSave: Map<ID, FileDTO> = new Map();
   /** Runs saves one at a time, so a failed save can't be re-queued over a newer one */
   private saveQueue: Promise<void> = Promise.resolve();
@@ -257,9 +262,9 @@ class FileStore {
 
       const newIFile = mergeMovedFile(file.serialize(), newData);
 
-      // Move thumbnail
+      // Move thumbnail. Not file.thumbnailPath: for small images, that is the image itself
       const { thumbnailDirectory } = this.rootStore.uiStore; // TODO: make a config store for this?
-      const oldThumbnailPath = file.thumbnailPath.replace('?v=1', '');
+      const oldThumbnailPath = getThumbnailPath(file.absolutePath, thumbnailDirectory);
       const newThumbPath = getThumbnailPath(newData.absolutePath, thumbnailDirectory);
       fse.move(oldThumbnailPath, newThumbPath).catch(() => {});
 
@@ -324,7 +329,11 @@ class FileStore {
   @action.bound async fetchAllFiles(): Promise<void> {
     try {
       this.rootStore.uiStore.clearSearchCriteriaList();
+      const fetch = ++this.lastFetch;
       const fetchedFiles = await this.backend.fetchFiles(this.orderBy, this.orderDirection);
+      if (fetch !== this.lastFetch) {
+        return;
+      }
       this.setContentAll();
       return this.updateFromBackend(fetchedFiles);
     } catch (err) {
@@ -338,12 +347,16 @@ class FileStore {
       uiStore.clearSearchCriteriaList();
       const criteria = new ClientTagSearchCriteria('tags');
       uiStore.searchCriteriaList.push(criteria);
+      const fetch = ++this.lastFetch;
       const fetchedFiles = await this.backend.searchFiles(
         criteria.toCondition(this.rootStore),
         this.orderBy,
         this.orderDirection,
         uiStore.searchMatchAny,
       );
+      if (fetch !== this.lastFetch) {
+        return;
+      }
       this.setContentUntagged();
       return this.updateFromBackend(fetchedFiles);
     } catch (err) {
@@ -364,7 +377,11 @@ class FileStore {
 
       // Fetch all files, then check their existence and only show the missing ones
       // Similar to {@link updateFromBackend}, but the existence check needs to be awaited before we can show the images
+      const fetch = ++this.lastFetch;
       const backendFiles = await this.backend.fetchFiles(orderBy, orderDirection);
+      if (fetch !== this.lastFetch) {
+        return;
+      }
 
       // For every new file coming in, either re-use the existing client file if it exists,
       // or construct a new client file
@@ -381,12 +398,15 @@ class FileStore {
 
       // We don't store whether files are missing (since they might change at any time)
       // So we have to check all files and check their existence them here
-      const existenceCheckPromises = newClientFiles.map((clientFile) => async () => {
-        clientFile.setBroken(!(await fse.pathExists(clientFile.absolutePath)));
-      });
+      const existenceCheckPromises = newClientFiles.map(
+        (clientFile) => () => this.checkExistence(clientFile),
+      );
 
       const N = 50; // TODO: same here as in fetchFromBackend: number of concurrent checks should be system dependent
       await promiseAllLimit(existenceCheckPromises, N);
+      if (fetch !== this.lastFetch) {
+        return;
+      }
 
       runInAction(() => {
         const missingClientFiles = newClientFiles.filter((file) => file.isBroken);
@@ -422,6 +442,7 @@ class FileStore {
     }
 
     const criterias = uiStore.searchCriteriaList.map((c) => c.toCondition(this.rootStore));
+    const fetch = ++this.lastFetch;
     try {
       const fetchedFiles = await this.backend.searchFiles(
         criterias as [ConditionDTO<FileDTO>, ...ConditionDTO<FileDTO>[]],
@@ -429,6 +450,9 @@ class FileStore {
         this.orderDirection,
         uiStore.searchMatchAny,
       );
+      if (fetch !== this.lastFetch) {
+        return;
+      }
       this.setContentQuery();
       return this.updateFromBackend(fetchedFiles);
     } catch (e) {
@@ -591,9 +615,9 @@ class FileStore {
     // Check existence of new files asynchronously, no need to wait until they can be shown
     // we can simply check whether they exist after they start rendering
     // TODO: We can already get this from chokidar (folder watching), pretty much for free
-    const existenceCheckPromises = newClientFiles.map((clientFile) => async () => {
-      clientFile.setBroken(!(await fse.pathExists(clientFile.absolutePath)));
-    });
+    const existenceCheckPromises = newClientFiles
+      .filter((clientFile) => !this.existingPaths.has(clientFile.absolutePath))
+      .map((clientFile) => () => this.checkExistence(clientFile));
 
     // Run the existence check with at most N checks in parallel
     // TODO: Should make N configurable, or determine based on the system/disk performance
@@ -614,6 +638,16 @@ class FileStore {
         this.updateFileListState(); // update missing image counter
       })
       .catch((e) => console.error('An error occured during existence checking!', e));
+  }
+
+  private async checkExistence(file: ClientFile): Promise<void> {
+    const exists = await fse.pathExists(file.absolutePath);
+    if (exists) {
+      this.existingPaths.add(file.absolutePath);
+    } else {
+      this.existingPaths.delete(file.absolutePath);
+    }
+    file.setBroken(!exists);
   }
 
   /** Remove files from selection that are not in the file list anymore */

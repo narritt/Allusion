@@ -1,9 +1,11 @@
 import fse from 'fs-extra';
 import { action } from 'mobx';
 import StreamZip from 'node-stream-zip';
+import path from 'path';
 
 import ExifIO from 'common/ExifIO';
 import { thumbnailMaxSize } from 'common/config';
+import { getThumbnailPath } from 'common/fs';
 import { FileDTO, IMG_EXTENSIONS_TYPE } from '../../api/file';
 import { ClientFile } from '../entities/File';
 import ExrLoader from './ExrLoader';
@@ -89,27 +91,37 @@ class ImageLoader {
     };
 
     if (await fse.pathExists(thumbnailPath)) {
-      // Files like PSDs have a tendency to change: Check if thumbnail needs an update
-      const fileStats = await fse.stat(absolutePath);
-      const thumbStats = await fse.stat(thumbnailPath);
-      if (fileStats.mtime < thumbStats.ctime) {
-        return false; // if file mod date is before thumbnail creation date, keep using the same thumbnail
-      }
+      // Not awaited: the original may be on a slow disk, so show the thumbnail we have
+      this.updateOutdatedThumbnail(file, absolutePath, thumbnailPath).catch((e) =>
+        console.debug('Could not check if thumbnail is outdated', absolutePath, e),
+      );
+      return false;
     }
 
+    if (FormatHandlers[extension] === 'none') {
+      // No thumbnail for this format
+      file.setThumbnailPath(file.absolutePath);
+    } else {
+      await this.createThumbnail(file, thumbnailPath);
+      updateThumbnailPath(file, thumbnailPath);
+    }
+    return true;
+  }
+
+  private async createThumbnail(file: ClientFile, thumbnailPath: string): Promise<void> {
+    const { absolutePath, extension } = file;
+    // By default it's in the temp folder, which the system cleans up
+    await fse.ensureDir(path.dirname(thumbnailPath));
     const handlerType = FormatHandlers[extension];
     switch (handlerType) {
       case 'web':
         await generateThumbnailUsingWorker(file, thumbnailPath);
-        updateThumbnailPath(file, thumbnailPath);
         break;
       case 'tifLoader':
         await generateThumbnail(this.tifLoader, absolutePath, thumbnailPath, thumbnailMaxSize);
-        updateThumbnailPath(file, thumbnailPath);
         break;
       case 'exrLoader':
         await generateThumbnail(this.exrLoader, absolutePath, thumbnailPath, thumbnailMaxSize);
-        updateThumbnailPath(file, thumbnailPath);
         break;
       case 'extractEmbeddedThumbnailOnly':
         let success = false;
@@ -123,23 +135,39 @@ class ImageLoader {
         if (!success) {
           // There might not be an embedded thumbnail
           throw new Error('Could not generate or extract thumbnail');
-        } else {
-          updateThumbnailPath(file, thumbnailPath);
         }
         break;
       case 'psdLoader':
         await generateThumbnail(this.psdLoader, absolutePath, thumbnailPath, thumbnailMaxSize);
-        updateThumbnailPath(file, thumbnailPath);
-        break;
-      case 'none':
-        // No thumbnail for this format
-        file.setThumbnailPath(file.absolutePath);
         break;
       default:
         console.warn('Unsupported extension', file.absolutePath, file.extension);
         throw new Error('Unsupported extension ' + file.absolutePath);
     }
-    return true;
+  }
+
+  /** Files like PSDs have a tendency to change: recreates the thumbnail if it's older than the file */
+  private async updateOutdatedThumbnail(
+    file: ClientFile,
+    absolutePath: string,
+    thumbnailPath: string,
+  ) {
+    // Small images are their own thumbnail: never overwrite those
+    if (thumbnailPath !== getThumbnailPath(absolutePath, path.dirname(thumbnailPath))) {
+      return;
+    }
+    const [fileStats, thumbStats] = await Promise.all([
+      fse.stat(absolutePath),
+      fse.stat(thumbnailPath),
+    ]);
+    if (fileStats.mtime >= thumbStats.ctime) {
+      // Replaced in one step: the old thumbnail is being shown
+      const newThumbnailPath = `${thumbnailPath}.new`;
+      await fse.remove(newThumbnailPath); // a leftover would be reused
+      await this.createThumbnail(file, newThumbnailPath);
+      await fse.rename(newThumbnailPath, thumbnailPath);
+      updateThumbnailPath(file, thumbnailPath);
+    }
   }
 
   async getImageSrc(file: ClientFile): Promise<string | undefined> {
